@@ -80,10 +80,27 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
   int _lastT = -1;
   int _lastR = -1;
   int _lastB = -1;
+  Size? _lastScreenSize;
+  Size? _lastCanvasSize;
+  bool? _lastCleanMode;
+  bool _rectReportScheduled = false;
 
-  void _scheduleRectReport() {
-    if (widget.onCaptureRectChanged == null) return;
+  void _scheduleRectReportIfNeeded(BuildContext context, {Size? canvasSize}) {
+    if (widget.onCaptureRectChanged == null || _rectReportScheduled) return;
+    final screen = MediaQuery.sizeOf(context);
+    final layoutChanged = _lastL < 0 ||
+        _lastScreenSize != screen ||
+        _lastCleanMode != widget.cleanMode ||
+        (canvasSize != null && _lastCanvasSize != canvasSize);
+    if (!layoutChanged) return;
+
+    _lastScreenSize = screen;
+    _lastCleanMode = widget.cleanMode;
+    if (canvasSize != null) _lastCanvasSize = canvasSize;
+    _rectReportScheduled = true;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rectReportScheduled = false;
       if (!mounted) return;
       final ctx = _canvasKey.currentContext;
       if (ctx == null) return;
@@ -130,7 +147,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
 
   @override
   Widget build(BuildContext context) {
-    _scheduleRectReport();
+    _scheduleRectReportIfNeeded(context);
 
     final hasCameraFeed =
         widget.activeCamera != null && widget.activeCamera!.stream != null;
@@ -165,6 +182,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
         key: _canvasKey,
         child: LayoutBuilder(
           builder: (context, constraints) {
+            _scheduleRectReportIfNeeded(context, canvasSize: constraints.biggest);
             final logoWidth =
                 (constraints.maxWidth * widget.imageOverlay.sizeFactor)
                     .clamp(64.0, 260.0);
@@ -208,7 +226,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                     ],
                   ),
 
-                // Placa a pantalla completa de Pauta Media (Nivel Base)
+                // Placa a pantalla completa de Pauta Media (Nivel Base) — cacheWidth: 1280 evita picos de RAM
                 if (hasFullscreenImage)
                   Container(
                     color: Colors.black,
@@ -217,6 +235,9 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                       File(widget.imageOverlay.filePath!),
                       width: double.infinity,
                       height: double.infinity,
+                      cacheWidth: 1280,
+                      filterQuality: FilterQuality.medium,
+                      gaplessPlayback: true,
                       fit: widget.fillFrame ? BoxFit.cover : BoxFit.contain,
                       errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                     ),
@@ -231,40 +252,47 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                   ),
                 ),
 
-                // === NIVEL 2 (MEDIO — DOWNSTREAM KEYER): Plantillas / Cintillos con transparencia ===
+                // === NIVEL 2 (MEDIO — DOWNSTREAM KEYER): Solo decodifica capas activas (0 RAM cuando están OFF) ===
                 ...widget.overlayLayers.map((layer) {
-                  final vc = layer.format.isVideo
+                  final vc = layer.format.isVideo && layer.isActive
                       ? widget.overlayVideoControllerFor?.call(layer.id)
                       : null;
-                  final canRender = !layer.format.isVideo ||
-                      (vc != null && vc.value.isInitialized);
+                  final canRender = layer.isActive &&
+                      (!layer.format.isVideo ||
+                          (vc != null && vc.value.isInitialized));
 
                   return IgnorePointer(
                     key: ValueKey('dsk_${layer.id}'),
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 240),
-                      curve: Curves.easeInOut,
-                      opacity:
-                          (layer.isActive && canRender) ? layer.opacity : 0.0,
-                      child: Align(
-                        alignment: layer.position.alignment,
-                        child: layer.format.isVideo
-                            ? (vc != null && vc.value.isInitialized
-                                ? AspectRatio(
-                                    aspectRatio: vc.value.aspectRatio > 0
-                                        ? vc.value.aspectRatio
-                                        : 16 / 9,
-                                    child: VideoPlayer(vc),
-                                  )
-                                : const SizedBox.shrink())
-                            : Image.file(
-                                File(layer.filePath),
-                                fit: BoxFit.contain,
-                                gaplessPlayback: true,
-                                errorBuilder: (_, __, ___) =>
-                                    const SizedBox.shrink(),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: !canRender
+                          ? const SizedBox.shrink()
+                          : Opacity(
+                              key: ValueKey('dsk_on_${layer.id}'),
+                              opacity: layer.opacity,
+                              child: Align(
+                                alignment: layer.position.alignment,
+                                child: layer.format.isVideo
+                                    ? AspectRatio(
+                                        aspectRatio: vc!.value.aspectRatio > 0
+                                            ? vc.value.aspectRatio
+                                            : 16 / 9,
+                                        child: VideoPlayer(vc),
+                                      )
+                                    : Image.file(
+                                        File(layer.filePath),
+                                        cacheWidth:
+                                            layer.format == OverlayMediaFormat.gif
+                                                ? null
+                                                : 1280,
+                                        filterQuality: FilterQuality.medium,
+                                        fit: BoxFit.contain,
+                                        gaplessPlayback: true,
+                                        errorBuilder: (_, __, ___) =>
+                                            const SizedBox.shrink(),
+                                      ),
                               ),
-                      ),
+                            ),
                     ),
                   );
                 }),
@@ -286,6 +314,8 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                         width: logoWidth,
                         child: Image.file(
                           File(widget.imageOverlay.filePath!),
+                          cacheWidth: 512,
+                          filterQuality: FilterQuality.medium,
                           fit: BoxFit.contain,
                           errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                         ),
@@ -393,6 +423,8 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                           width: watermarkWidth,
                           child: Image.file(
                             File(widget.watermarkConfig.filePath!),
+                            cacheWidth: 512,
+                            filterQuality: FilterQuality.medium,
                             fit: BoxFit.contain,
                             gaplessPlayback: true,
                             errorBuilder: (_, __, ___) =>

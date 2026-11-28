@@ -5,6 +5,10 @@ import 'features/mode_selection/mode_selection_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Límite equilibrado de caché de imágenes en RAM (96 MB / 60 imágenes):
+  // cambios instantáneos entre placas/overlays sin saturar la memoria ni trabar la Tablet.
+  PaintingBinding.instance.imageCache.maximumSize = 60;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 96 << 20;
   runApp(const MultiCamStudioApp());
 }
 

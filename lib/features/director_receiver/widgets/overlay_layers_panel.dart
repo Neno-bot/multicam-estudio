@@ -253,7 +253,8 @@ class _WatermarkSlotCard extends StatelessWidget {
                       ? Image.file(
                           File(config.filePath!),
                           fit: BoxFit.contain,
-                          cacheWidth: 160,
+                          cacheWidth: 140,
+                          filterQuality: FilterQuality.low,
                           errorBuilder: (_, __, ___) => const Icon(
                             Icons.broken_image_outlined,
                             size: 16,
@@ -465,7 +466,8 @@ class _OverlayTemplateCard extends StatelessWidget {
                     : Image.file(
                         File(item.filePath),
                         fit: BoxFit.contain,
-                        cacheWidth: 160,
+                        cacheWidth: 140,
+                        filterQuality: FilterQuality.low,
                         errorBuilder: (_, __, ___) => const Icon(
                           Icons.layers_outlined,
                           size: 16,

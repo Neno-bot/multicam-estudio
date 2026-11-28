@@ -438,12 +438,15 @@ class _MediaCueTile extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (cue.type == MediaCueType.image)
-              Image.file(
-                File(cue.filePath),
-                fit: BoxFit.cover,
-                cacheWidth: 260,
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.broken_image_outlined, size: 20),
+              RepaintBoundary(
+                child: Image.file(
+                  File(cue.filePath),
+                  fit: BoxFit.cover,
+                  cacheWidth: 200,
+                  filterQuality: FilterQuality.low,
+                  errorBuilder: (_, __, ___) => const Center(
+                    child: Icon(Icons.broken_image_outlined, size: 20),
+                  ),
                 ),
               )
             else

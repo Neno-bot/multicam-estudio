@@ -308,8 +308,8 @@ class DirectorController extends ChangeNotifier {
 
   void _startTelemetryPolling() {
     _telemetryTimer?.cancel();
-    _telemetryTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
-      if (_isDisposed || !_showTelemetry) return;
+    _telemetryTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      if (_isDisposed || !_showTelemetry || _cleanBroadcastMode) return;
       bool updated = false;
       for (final slot in slots) {
         if (slot == null || slot.stream == null) continue;
@@ -481,7 +481,10 @@ class DirectorController extends ChangeNotifier {
           return;
         }
       } else {
-        await _overlayVideoControllers[overlayId]?.pause();
+        // Libera el decodificador de hardware MediaCodec inmediatamente al apagar el overlay WebM
+        final oldVc = _overlayVideoControllers.remove(overlayId);
+        await oldVc?.pause();
+        await oldVc?.dispose();
       }
     }
 
@@ -680,8 +683,7 @@ class DirectorController extends ChangeNotifier {
       await _runWithTransition(() async {
         _activeProgramCueId = null;
         if (cue.type == MediaCueType.video) {
-          _isPlayingLocalVideo = false;
-          await _localVideoController?.pause();
+          await _disposeLocalVideo();
         } else {
           _restoreLogoOrClearImage();
         }
@@ -693,8 +695,9 @@ class DirectorController extends ChangeNotifier {
     if (cue.type == MediaCueType.image) {
       await _runWithTransition(() async {
         _activeProgramCueId = cue.id;
-        _isPlayingLocalVideo = false;
-        await _localVideoController?.pause();
+        if (_localVideoController != null) {
+          await _disposeLocalVideo();
+        }
         _imageOverlay = ImageOverlayConfig(
           filePath: cue.filePath,
           isVisible: true,
@@ -957,11 +960,10 @@ class DirectorController extends ChangeNotifier {
 
   Future<void> stopLocalVideoAndReturnToCameras() async {
     await _runWithTransition(() async {
-      _isPlayingLocalVideo = false;
       if (_findCueById(_activeProgramCueId)?.type == MediaCueType.video) {
         _activeProgramCueId = null;
       }
-      await _localVideoController?.pause();
+      await _disposeLocalVideo();
     });
   }
 
@@ -1186,9 +1188,9 @@ class DirectorController extends ChangeNotifier {
 
     await _runWithTransition(() async {
       _activeProgramCueId = null;
-      if (_isPlayingLocalVideo) {
-        _isPlayingLocalVideo = false;
-        await _localVideoController?.pause();
+      if (_localVideoController != null) {
+        // Libera el decodificador de hardware del video local para no saturar WebRTC + RTMP
+        await _disposeLocalVideo();
       }
       _restoreLogoOrClearImage();
 
