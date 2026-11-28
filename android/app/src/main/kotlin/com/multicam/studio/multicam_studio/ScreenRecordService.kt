@@ -134,13 +134,17 @@ class ScreenRecordService : Service() {
             tempOutputFile = cacheFile
 
             val videoSource = ProgramCanvasVideoSource()
-            val audioSource = if (useAudio) MicrophoneSource() else NoAudioSource()
+            val audioSource = if (useAudio) {
+                DirectorAudioRouter.createConfiguredMicrophoneSource(applicationContext)
+            } else {
+                NoAudioSource()
+            }
             val stream = GenericStream(applicationContext, noopConnectChecker, videoSource, audioSource)
             stream.getGlInterface().setForceRender(true, 25)
 
             val videoOk = stream.prepareVideo(width, height, bitrate, 25, 2, 0)
             val audioOk = if (useAudio) {
-                stream.prepareAudio(44100, true, 128 * 1024)
+                DirectorAudioRouter.prepareStreamAudio(stream, applicationContext)
             } else {
                 true
             }

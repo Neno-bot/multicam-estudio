@@ -30,6 +30,18 @@ class RtmpStreamService {
     return _events!;
   }
 
+  /// Fuerza AudioManager a MODE_NORMAL (evita que WebRTC bloquee la consola USB-C)
+  /// y devuelve la descripción del dispositivo de entrada detectado en el Director.
+  Future<Map<String, dynamic>> refreshDirectorAudioRouting() async {
+    try {
+      final raw = await _methodChannel.invokeMethod<dynamic>('refreshAudioRouting');
+      if (raw is Map) {
+        return Map<String, dynamic>.from(raw);
+      }
+    } catch (_) {}
+    return const {'isExternal': false, 'label': 'SOLO TABLET'};
+  }
+
   Future<void> updateCaptureRect({
     required int left,
     required int top,

@@ -42,6 +42,7 @@ class LiveProgramMonitor extends StatefulWidget {
   final bool showTelemetry;
   final bool fillFrame;
   final VoidCallback? onToggleFillFrame;
+  final ValueChanged<double>? onActiveCameraZoomDelta;
   final CaptureRectCallback? onCaptureRectChanged;
   final bool cleanMode;
 
@@ -64,6 +65,7 @@ class LiveProgramMonitor extends StatefulWidget {
     this.watermarkConfig = const WatermarkConfig(),
     this.fillFrame = true,
     this.onToggleFillFrame,
+    this.onActiveCameraZoomDelta,
     this.onCaptureRectChanged,
     this.cleanMode = false,
   });
@@ -538,6 +540,46 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                   ),
                 ),
                 const SizedBox(width: 6),
+              ],
+              if (widget.onActiveCameraZoomDelta != null &&
+                  hasCameraFeed &&
+                  !hasVideoFeed &&
+                  !hasFullscreenImage) ...[
+                Container(
+                  margin: const EdgeInsets.only(right: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white10,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: () => widget.onActiveCameraZoomDelta!(-0.5),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          child: Icon(Icons.remove_rounded, size: 12),
+                        ),
+                      ),
+                      Text(
+                        '${widget.activeCamera!.zoomLevel.toStringAsFixed(1)}x',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4ADE80),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => widget.onActiveCameraZoomDelta!(0.5),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          child: Icon(Icons.add_rounded, size: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
               if (widget.onToggleFillFrame != null)
                 InkWell(

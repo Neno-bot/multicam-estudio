@@ -44,6 +44,7 @@ class CameraEmitterController extends ChangeNotifier {
   bool get isFrontCamera => _webrtc.isFrontCamera;
   bool get isMuted => _webrtc.isMuted;
   bool get isTorchOn => _webrtc.isTorchOn;
+  double get zoomLevel => _webrtc.zoomLevel;
   VideoQualityProfile get qualityProfile => _webrtc.qualityProfile;
   bool get isLiveOnAir => _status == EmitterStatus.streamingLive;
   bool get isPreviewReady => _status == EmitterStatus.streamingPreview;
@@ -155,6 +156,7 @@ class CameraEmitterController extends ChangeNotifier {
           payload: {
             'name': cameraName,
             'quality': _webrtc.qualityProfile.id,
+            'zoom': _webrtc.zoomLevel,
           },
         ),
       );
@@ -274,6 +276,11 @@ class CameraEmitterController extends ChangeNotifier {
         );
         await setVideoQuality(profile);
         break;
+      case 'set_zoom':
+        final rawZoom = payload['zoom'];
+        final z = rawZoom is num ? rawZoom.toDouble() : 1.0;
+        await setZoom(z);
+        break;
     }
   }
 
@@ -299,6 +306,12 @@ class CameraEmitterController extends ChangeNotifier {
     _safeNotify();
   }
 
+  Future<void> setZoom(double level) async {
+    await _webrtc.setZoom(level);
+    _sendDeviceState();
+    _safeNotify();
+  }
+
   void toggleMute() {
     _webrtc.toggleMute();
     _safeNotify();
@@ -313,6 +326,7 @@ class CameraEmitterController extends ChangeNotifier {
         payload: {
           'isTorchOn': _webrtc.isTorchOn,
           'quality': _webrtc.qualityProfile.id,
+          'zoom': _webrtc.zoomLevel,
         },
       ),
     );

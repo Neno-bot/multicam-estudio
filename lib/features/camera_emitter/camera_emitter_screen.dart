@@ -19,8 +19,15 @@ class CameraEmitterScreen extends StatelessWidget {
   }
 }
 
-class _CameraEmitterView extends StatelessWidget {
+class _CameraEmitterView extends StatefulWidget {
   const _CameraEmitterView();
+
+  @override
+  State<_CameraEmitterView> createState() => _CameraEmitterViewState();
+}
+
+class _CameraEmitterViewState extends State<_CameraEmitterView> {
+  double _pinchBaseZoom = 1.0;
 
   Color _tallyColor(EmitterStatus status) {
     switch (status) {
@@ -71,11 +78,21 @@ class _CameraEmitterView extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Vista previa de cámara local a pantalla completa
-          RTCVideoView(
-            ctrl.localRenderer,
-            mirror: ctrl.isFrontCamera,
-            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+          // Vista previa de cámara local a pantalla completa con gesto pellizco (pinch-to-zoom)
+          GestureDetector(
+            onScaleStart: (_) => _pinchBaseZoom = ctrl.zoomLevel,
+            onScaleUpdate: (details) {
+              if ((details.scale - 1.0).abs() < 0.02) return;
+              final next = (_pinchBaseZoom * details.scale).clamp(1.0, 5.0);
+              if ((next - ctrl.zoomLevel).abs() >= 0.08) {
+                ctrl.setZoom(double.parse(next.toStringAsFixed(1)));
+              }
+            },
+            child: RTCVideoView(
+              ctrl.localRenderer,
+              mirror: ctrl.isFrontCamera,
+              objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+            ),
           ),
 
           // Borde Tally dual (Rojo = EN VIVO / Verde = PREVIO PVW)
@@ -171,6 +188,49 @@ class _CameraEmitterView extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Selector rápido de Zoom (1x / 2x / 3x / 4x)
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withAlpha(175),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [1.0, 2.0, 3.0, 4.0].map((z) {
+                          final selected = (ctrl.zoomLevel - z).abs() < 0.25;
+                          return GestureDetector(
+                            onTap: () => ctrl.setZoom(z),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? const Color(0xFF22C55E)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                '${z.toInt()}x',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected
+                                      ? Colors.black
+                                      : Colors.grey.shade300,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
                     // Selector de resolución/bitrate en vivo
                     Container(
                       padding: const EdgeInsets.all(4),

@@ -18,6 +18,7 @@ class CameraNode {
   CameraConnectionState status;
   bool isAudioMuted;
   bool isTorchOn;
+  double zoomLevel;
   VideoQualityProfile quality;
   StreamStats? stats;
 
@@ -30,6 +31,7 @@ class CameraNode {
     this.status = CameraConnectionState.connecting,
     this.isAudioMuted = false,
     this.isTorchOn = false,
+    this.zoomLevel = 1.0,
     this.quality = VideoQualityProfile.hd720p,
     this.stats,
   });

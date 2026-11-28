@@ -54,8 +54,10 @@ class DirectorController extends ChangeNotifier {
   bool _isRunning = false;
   bool _isDisposed = false;
 
-  // Audio: SOLO TABLET por defecto (teléfonos emisores silenciados)
+  // Audio: SOLO TABLET / CONSOLA USB-C por defecto (teléfonos emisores silenciados)
   AudioMixMode _audioMixMode = AudioMixMode.tabletOnly;
+  String _directorAudioInputLabel = 'SOLO TABLET';
+  bool _hasExternalAudioConsole = false;
   TransitionMode _transitionMode = TransitionMode.fade;
   bool _isFadingTransition = false;
   OverlayConfig _overlayConfig = const OverlayConfig();
@@ -168,10 +170,14 @@ class DirectorController extends ChangeNotifier {
   bool isCueActive(String cueId) =>
       cueId == _activeProgramCueId || cueId == _activeLogoCueId;
 
+  bool get hasExternalAudioConsole => _hasExternalAudioConsole;
+
   String get audioModeLabel {
     switch (_audioMixMode) {
       case AudioMixMode.tabletOnly:
-        return 'SOLO TABLET';
+        return _hasExternalAudioConsole
+            ? _directorAudioInputLabel
+            : 'SOLO TABLET';
       case AudioMixMode.afv:
         return 'AFV';
       case AudioMixMode.mix:
@@ -202,8 +208,22 @@ class DirectorController extends ChangeNotifier {
 
     _listenRtmpEvents();
     _listenGalleryRecordEvents();
+    await refreshDirectorAudioRouting();
     _startTelemetryPolling();
     _isRunning = true;
+    _safeNotify();
+  }
+
+  /// Fuerza AudioManager a MODE_NORMAL (evita que WebRTC silencie la consola USB-C en Tab S10 FE)
+  /// y actualiza el estado del micrófono / consola externa del Director.
+  Future<void> refreshDirectorAudioRouting() async {
+    final info = await _rtmpService.refreshDirectorAudioRouting();
+    if (_isDisposed) return;
+    _hasExternalAudioConsole = info['isExternal'] == true;
+    final label = (info['label'] as String?)?.trim();
+    if (label != null && label.isNotEmpty) {
+      _directorAudioInputLabel = label;
+    }
     _safeNotify();
   }
 
@@ -352,35 +372,15 @@ class DirectorController extends ChangeNotifier {
   // ---- v1.5: CAPAS / OVERLAYS INDEPENDIENTES (DOWNSTREAM KEYER) ----
   // Activar/desactivar/cambiar aquí NUNCA detiene cámaras, pauta ni audio en vivo.
 
+  /// Sube plantillas / cintillos transparentes (PNG / GIF / WebP) usando el selector nativo de galería
+  /// (100% compatible con Samsung Galaxy Tab S10 FE / One UI 7 sin bloqueos ni compresión).
   Future<void> addOverlayTemplates() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['png', 'gif', 'webp', 'webm'],
-        allowMultiple: true,
-      );
-      if (result == null || result.files.isEmpty || _isDisposed) return;
+      final pickedList = await _imagePicker.pickMultiImage();
+      if (pickedList.isEmpty || _isDisposed) return;
 
-      for (final file in result.files) {
-        final path = file.path;
-        if (path == null || path.isEmpty) continue;
-        _overlayCounter++;
-        final format = OverlayMediaFormat.fromPath(path);
-        final rawName = file.name.trim();
-        final dotIdx = rawName.lastIndexOf('.');
-        final cleanName = dotIdx > 0 ? rawName.substring(0, dotIdx) : rawName;
-
-        _overlayLayers.add(
-          OverlayLayerItem(
-            id: _uuid.v4(),
-            name: cleanName.isNotEmpty ? cleanName : 'Plantilla $_overlayCounter',
-            filePath: path,
-            format: format,
-            isActive: false,
-            opacity: 1.0,
-            position: OverlayPosition.fullscreen,
-          ),
-        );
+      for (final file in pickedList) {
+        _appendOverlayFromPath(file.path, file.name);
       }
 
       _sideTab = DirectorSideTab.overlays;
@@ -390,6 +390,64 @@ class DirectorController extends ChangeNotifier {
       _lastError = 'No se pudo cargar la plantilla overlay: $e';
       _safeNotify();
     }
+  }
+
+  /// Selector alternativo desde Mis Archivos / Descargas (PNG / GIF / WebP / WebM)
+  /// usando FileType.any (*/*) para evitar bloqueos de filtro MIME en Samsung One UI 7.
+  Future<void> addOverlayFiles() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        allowMultiple: true,
+      );
+      if (result == null || result.files.isEmpty || _isDisposed) return;
+
+      int added = 0;
+      for (final file in result.files) {
+        final path = file.path;
+        if (path == null || path.isEmpty) continue;
+        final lower = path.toLowerCase();
+        if (lower.endsWith('.png') ||
+            lower.endsWith('.gif') ||
+            lower.endsWith('.webp') ||
+            lower.endsWith('.webm') ||
+            lower.endsWith('.jpg') ||
+            lower.endsWith('.jpeg')) {
+          _appendOverlayFromPath(path, file.name);
+          added++;
+        }
+      }
+
+      if (added == 0) {
+        _lastError = 'Elige archivos PNG, GIF, WebP o WebM.';
+      }
+      _sideTab = DirectorSideTab.overlays;
+      _showPautaPanel = true;
+      _safeNotify();
+    } catch (e) {
+      _lastError = 'No se pudo cargar el archivo overlay: $e';
+      _safeNotify();
+    }
+  }
+
+  void _appendOverlayFromPath(String path, String rawNameInput) {
+    _overlayCounter++;
+    final format = OverlayMediaFormat.fromPath(path);
+    final rawName = rawNameInput.trim();
+    final dotIdx = rawName.lastIndexOf('.');
+    final cleanName = dotIdx > 0 ? rawName.substring(0, dotIdx) : rawName;
+
+    _overlayLayers.add(
+      OverlayLayerItem(
+        id: _uuid.v4(),
+        name: cleanName.isNotEmpty ? cleanName : 'Plantilla $_overlayCounter',
+        filePath: path,
+        format: format,
+        isActive: false,
+        opacity: 1.0,
+        position: OverlayPosition.fullscreen,
+      ),
+    );
   }
 
   /// Interruptor individual ON/OFF con transición suave de opacidad (fade).
@@ -464,11 +522,30 @@ class DirectorController extends ChangeNotifier {
 
   // ---- SLOT FIJO: MARCA DE AGUA / LOGO (NIVEL SUPERIOR) ----
 
+  /// Elige el logo PNG de Marca de Agua desde la Galería nativa (conserva transparencia alfa)
   Future<void> pickWatermarkImage() async {
     try {
+      final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
+      if (picked == null || _isDisposed) return;
+
+      _watermarkConfig = _watermarkConfig.copyWith(
+        filePath: picked.path,
+        isVisible: true,
+      );
+      _sideTab = DirectorSideTab.overlays;
+      _showPautaPanel = true;
+      _safeNotify();
+    } catch (e) {
+      _lastError = 'No se pudo cargar la marca de agua: $e';
+      _safeNotify();
+    }
+  }
+
+  /// Respaldo para cargar la Marca de Agua desde Descargas / Mis Archivos (sin bloqueo MIME)
+  Future<void> pickWatermarkFromFile() async {
+    try {
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['png', 'webp', 'gif'],
+        type: FileType.any,
         allowMultiple: false,
       );
       final path = (result != null && result.files.isNotEmpty)
@@ -906,6 +983,9 @@ class DirectorController extends ChangeNotifier {
           msg.cameraId,
           (msg.payload['name'] as String?) ?? 'Cámara',
           quality: VideoQualityProfile.fromId(msg.payload['quality'] as String?),
+          zoom: (msg.payload['zoom'] is num)
+              ? (msg.payload['zoom'] as num).toDouble().clamp(1.0, 5.0)
+              : 1.0,
         );
         break;
 
@@ -928,6 +1008,10 @@ class DirectorController extends ChangeNotifier {
             node.quality =
                 VideoQualityProfile.fromId(msg.payload['quality'] as String?);
           }
+          if (msg.payload['zoom'] is num) {
+            node.zoomLevel =
+                (msg.payload['zoom'] as num).toDouble().clamp(1.0, 5.0);
+          }
           _safeNotify();
         }
         break;
@@ -946,6 +1030,7 @@ class DirectorController extends ChangeNotifier {
     String cameraId,
     String name, {
     VideoQualityProfile quality = VideoQualityProfile.hd720p,
+    double zoom = 1.0,
   }) async {
     if (slots.any((s) => s?.id == cameraId)) return;
 
@@ -976,6 +1061,7 @@ class DirectorController extends ChangeNotifier {
       renderer: renderer,
       status: CameraConnectionState.connecting,
       isAudioMuted: true,
+      zoomLevel: zoom,
       quality: quality,
     );
     _safeNotify();
@@ -1021,6 +1107,12 @@ class DirectorController extends ChangeNotifier {
           }
           _syncAudioRouting();
         }
+        // Restaurar AudioManager a MODE_NORMAL para que WebRTC no silencie la consola USB-C del Director
+        refreshDirectorAudioRouting();
+        Future.delayed(
+          const Duration(milliseconds: 700),
+          refreshDirectorAudioRouting,
+        );
         _safeNotify();
       },
       onConnectionState: (state) {
@@ -1151,6 +1243,9 @@ class DirectorController extends ChangeNotifier {
         track.enabled = shouldEnableAudio;
       }
     }
+    if (_audioMixMode == AudioMixMode.tabletOnly) {
+      refreshDirectorAudioRouting();
+    }
   }
 
   void cycleAudioMixMode() {
@@ -1206,6 +1301,27 @@ class DirectorController extends ChangeNotifier {
       'set_quality',
       params: {'quality': profile.id},
     );
+  }
+
+  /// Controla remotamente el zoom (1.0x a 5.0x) de cualquier cámara conectada
+  void remoteSetZoom(String cameraId, double zoom) {
+    final clamped = double.parse(zoom.clamp(1.0, 5.0).toStringAsFixed(1));
+    final node = _findNodeById(cameraId);
+    if (node != null) {
+      node.zoomLevel = clamped;
+      _safeNotify();
+    }
+    _signaling.sendRemoteCommand(
+      cameraId,
+      'set_zoom',
+      params: {'zoom': clamped},
+    );
+  }
+
+  void remoteStepZoom(String cameraId, double delta) {
+    final node = _findNodeById(cameraId);
+    if (node == null) return;
+    remoteSetZoom(cameraId, node.zoomLevel + delta);
   }
 
   /// Inicia la grabación limpia de SOLO el cuadro EN VIVO directo a la Galería (Movies/NenoCam Studio)

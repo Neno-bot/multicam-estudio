@@ -57,12 +57,12 @@ class OverlayLayersPanel extends StatelessWidget {
                   onTap: ctrl.addOverlayTemplates,
                   borderRadius: BorderRadius.circular(6),
                   child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          Icons.add_to_photos_rounded,
+                          Icons.add_photo_alternate_rounded,
                           size: 12.5,
                           color: Color(0xFF60A5FA),
                         ),
@@ -70,12 +70,32 @@ class OverlayLayersPanel extends StatelessWidget {
                         Text(
                           '+ OVERLAY',
                           style: TextStyle(
-                            fontSize: 9.5,
+                            fontSize: 9,
                             fontWeight: FontWeight.w800,
                             color: Color(0xFF60A5FA),
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Tooltip(
+                message: 'Subir desde Mis Archivos (PNG / GIF / WebM)',
+                child: Material(
+                  color: Colors.white10,
+                  borderRadius: BorderRadius.circular(6),
+                  child: InkWell(
+                    onTap: ctrl.addOverlayFiles,
+                    borderRadius: BorderRadius.circular(6),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4.5),
+                      child: Icon(
+                        Icons.folder_open_rounded,
+                        size: 13,
+                        color: Colors.white70,
+                      ),
                     ),
                   ),
                 ),
@@ -93,6 +113,7 @@ class OverlayLayersPanel extends StatelessWidget {
                 _WatermarkSlotCard(
                   config: watermark,
                   onPick: ctrl.pickWatermarkImage,
+                  onPickFile: ctrl.pickWatermarkFromFile,
                   onToggle: ctrl.setWatermarkVisible,
                   onOpacityChanged: ctrl.setWatermarkOpacity,
                   onScaleChanged: ctrl.setWatermarkScale,
@@ -187,6 +208,7 @@ class OverlayLayersPanel extends StatelessWidget {
 class _WatermarkSlotCard extends StatelessWidget {
   final WatermarkConfig config;
   final VoidCallback onPick;
+  final VoidCallback onPickFile;
   final ValueChanged<bool> onToggle;
   final ValueChanged<double> onOpacityChanged;
   final ValueChanged<double> onScaleChanged;
@@ -196,6 +218,7 @@ class _WatermarkSlotCard extends StatelessWidget {
   const _WatermarkSlotCard({
     required this.config,
     required this.onPick,
+    required this.onPickFile,
     required this.onToggle,
     required this.onOpacityChanged,
     required this.onScaleChanged,
@@ -287,6 +310,15 @@ class _WatermarkSlotCard extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF60A5FA),
                             ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        GestureDetector(
+                          onTap: onPickFile,
+                          child: const Icon(
+                            Icons.folder_open_rounded,
+                            size: 12,
+                            color: Colors.white60,
                           ),
                         ),
                       ],

@@ -239,8 +239,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v1.7.3 (Fix Orientación Horizontal 0° Real — Sin Video Canteado)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para teléfonos Samsung Galaxy y Tablets Android 64-bit. Corrige la rotación de 90° en grabación MP4 y transmisión en vivo forzando OrientationForced.LANDSCAPE (0° real horizontal 16:9)." \
+              --title "NenoCam Studio v1.8.0 (Audio Consola USB-C Director + Capas Tab S10 FE + Zoom Cámaras)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Samsung Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Enrutamiento fijo para Consola de Audio USB-C en la Tablet Director (sin bloqueo de WebRTC), selector de imágenes de Capas desbloqueado para One UI 7, y Zoom remoto/táctil (1x-5x) en todas las cámaras." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -250,7 +250,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v1.7.3 (Fix Orientación Horizontal 0° Real — Sin Video Canteado)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para teléfonos Samsung Galaxy y Tablets Android 64-bit. Corrige la rotación de 90° en grabación MP4 y transmisión en vivo forzando OrientationForced.LANDSCAPE (0° real horizontal 16:9)." \
+              --title "NenoCam Studio v1.8.0 (Audio Consola USB-C Director + Capas Tab S10 FE + Zoom Cámaras)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Samsung Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Enrutamiento fijo para Consola de Audio USB-C en la Tablet Director (sin bloqueo de WebRTC), selector de imágenes de Capas desbloqueado para One UI 7, y Zoom remoto/táctil (1x-5x) en todas las cámaras." \
               --latest
           fi

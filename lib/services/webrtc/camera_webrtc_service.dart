@@ -8,6 +8,7 @@ class CameraWebRTCService {
   bool _isFrontCamera = false;
   bool _isMuted = true; // Teléfonos silenciados por defecto (Solo Tablet usa audio)
   bool _isTorchOn = false;
+  double _zoomLevel = 1.0;
   bool _remoteDescriptionSet = false;
   VideoQualityProfile _qualityProfile = VideoQualityProfile.hd720p;
   final List<RTCIceCandidate> _pendingCandidates = [];
@@ -16,6 +17,7 @@ class CameraWebRTCService {
   bool get isFrontCamera => _isFrontCamera;
   bool get isMuted => _isMuted;
   bool get isTorchOn => _isTorchOn;
+  double get zoomLevel => _zoomLevel;
   VideoQualityProfile get qualityProfile => _qualityProfile;
 
   static const Map<String, dynamic> _rtcConfig = {
@@ -141,6 +143,10 @@ class CameraWebRTCService {
       _localStream = newStream;
     }
 
+    if (_zoomLevel > 1.0) {
+      await setZoom(_zoomLevel);
+    }
+
     return _localStream;
   }
 
@@ -169,7 +175,23 @@ class CameraWebRTCService {
       }
       await Helper.switchCamera(videoTracks.first);
       _isFrontCamera = !_isFrontCamera;
+      _zoomLevel = 1.0;
     }
+  }
+
+  /// Ajusta el zoom nativo de la cámara (1.0x a 5.0x) local o remotamente
+  Future<double> setZoom(double level) async {
+    final clamped = level.clamp(1.0, 5.0);
+    final videoTracks = _localStream?.getVideoTracks();
+    if (videoTracks == null || videoTracks.isEmpty) {
+      _zoomLevel = 1.0;
+      return _zoomLevel;
+    }
+    try {
+      await Helper.setZoom(videoTracks.first, clamped);
+      _zoomLevel = clamped;
+    } catch (_) {}
+    return _zoomLevel;
   }
 
   /// Enciende o apaga la linterna (disponible en cámara trasera)

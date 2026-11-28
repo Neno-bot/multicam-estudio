@@ -17,6 +17,7 @@ class CameraSlotTile extends StatelessWidget {
   final VoidCallback? onRemoteSwitchCamera;
   final VoidCallback? onRemoteToggleTorch;
   final ValueChanged<VideoQualityProfile>? onRemoteSelectQuality;
+  final ValueChanged<double>? onRemoteSelectZoom;
 
   const CameraSlotTile({
     super.key,
@@ -32,6 +33,7 @@ class CameraSlotTile extends StatelessWidget {
     this.onRemoteSwitchCamera,
     this.onRemoteToggleTorch,
     this.onRemoteSelectQuality,
+    this.onRemoteSelectZoom,
   });
 
   @override
@@ -204,6 +206,55 @@ class CameraSlotTile extends StatelessWidget {
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w800,
                                 color: Color(0xFF60A5FA),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        PopupMenuButton<double>(
+                          tooltip: 'Zoom remoto de cámara',
+                          padding: EdgeInsets.zero,
+                          color: const Color(0xFF141923),
+                          onSelected: onRemoteSelectZoom,
+                          itemBuilder: (_) => const [1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
+                              .map(
+                                (z) => PopupMenuItem<double>(
+                                  value: z,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        (camera!.zoomLevel - z).abs() < 0.2
+                                            ? Icons.check_rounded
+                                            : Icons.zoom_in_rounded,
+                                        size: 16,
+                                        color: (camera!.zoomLevel - z).abs() < 0.2
+                                            ? const Color(0xFF22C55E)
+                                            : Colors.white70,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text('Zoom ${z.toStringAsFixed(1)}x'),
+                                    ],
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withAlpha(165),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              '${camera!.zoomLevel.toStringAsFixed(1)}x',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                color: camera!.zoomLevel > 1.05
+                                    ? const Color(0xFF4ADE80)
+                                    : Colors.white70,
                               ),
                             ),
                           ),

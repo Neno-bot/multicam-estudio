@@ -69,6 +69,15 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "refreshAudioRouting" -> {
+                        DirectorAudioRouter.forceNormalAudioMode(applicationContext)
+                        result.success(DirectorAudioRouter.getAudioInputInfo(applicationContext))
+                    }
+
+                    "getAudioInputInfo" -> {
+                        result.success(DirectorAudioRouter.getAudioInputInfo(applicationContext))
+                    }
+
                     "updateCaptureRect" -> {
                         val left = call.argument<Int>("left") ?: 0
                         val top = call.argument<Int>("top") ?: 0

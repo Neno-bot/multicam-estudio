@@ -189,6 +189,9 @@ class _DirectorView extends StatelessWidget {
       showTelemetry: ctrl.showTelemetry,
       fillFrame: ctrl.fillProgramFrame,
       onToggleFillFrame: ctrl.toggleFillProgramFrame,
+      onActiveCameraZoomDelta: ctrl.activeLiveCameraId != null
+          ? (delta) => ctrl.remoteStepZoom(ctrl.activeLiveCameraId!, delta)
+          : null,
       onCaptureRectChanged: ctrl.updateProgramCaptureRect,
       cleanMode: ctrl.cleanBroadcastMode,
     );
@@ -605,6 +608,10 @@ class _DirectorView extends StatelessWidget {
                                         onRemoteSelectQuality: cam != null
                                             ? (q) => ctrl.remoteSetQuality(
                                                 cam.id, q)
+                                            : null,
+                                        onRemoteSelectZoom: cam != null
+                                            ? (z) =>
+                                                ctrl.remoteSetZoom(cam.id, z)
                                             : null,
                                       ),
                                     ),
