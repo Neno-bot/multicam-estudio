@@ -183,12 +183,17 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             _scheduleRectReportIfNeeded(context, canvasSize: constraints.biggest);
+            final cw = constraints.maxWidth;
             final logoWidth =
-                (constraints.maxWidth * widget.imageOverlay.sizeFactor)
-                    .clamp(64.0, 260.0);
+                (cw * widget.imageOverlay.sizeFactor).clamp(64.0, 260.0);
             final watermarkWidth =
-                (constraints.maxWidth * widget.watermarkConfig.scale)
-                    .clamp(48.0, 280.0);
+                (cw * widget.watermarkConfig.scale).clamp(48.0, 280.0);
+            final ltTitleSize = (cw * 0.032).clamp(9.0, 18.0);
+            final ltSubtitleSize = (cw * 0.022).clamp(7.0, 12.5);
+            final ltPadH = (cw * 0.022).clamp(6.0, 13.0);
+            final ltPadV = (cw * 0.013).clamp(3.5, 7.5);
+            final ltMargin = (cw * 0.028).clamp(6.0, 15.0);
+            final ltBarW = (cw * 0.008).clamp(2.5, 4.5);
 
             return Stack(
               fit: StackFit.expand,
@@ -324,83 +329,73 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                   ),
 
                 // Rótulo de texto Lower Third compacto y proporcional al cuadro 16:9 (Nivel Medio)
-                Builder(
-                  builder: (_) {
-                    final cw = constraints.maxWidth;
-                    final titleSize = (cw * 0.032).clamp(9.0, 18.0);
-                    final subtitleSize = (cw * 0.022).clamp(7.0, 12.5);
-                    final padH = (cw * 0.022).clamp(6.0, 13.0);
-                    final padV = (cw * 0.013).clamp(3.5, 7.5);
-                    final margin = (cw * 0.028).clamp(6.0, 15.0);
-                    final barW = (cw * 0.008).clamp(2.5, 4.5);
-
-                    return Positioned(
-                      left: margin,
-                      bottom: margin,
-                      child: IgnorePointer(
-                        child: AnimatedSlide(
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          offset: widget.overlayConfig.isVisible
-                              ? Offset.zero
-                              : const Offset(-0.25, 0),
-                          child: AnimatedOpacity(
-                            duration: const Duration(milliseconds: 220),
-                            opacity: widget.overlayConfig.isVisible ? 1.0 : 0.0,
-                            child: Container(
-                              constraints: BoxConstraints(maxWidth: cw * 0.60),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0F172A).withAlpha(220),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border(
-                                  left: BorderSide(
-                                    color: const Color(0xFFEF4444),
-                                    width: barW,
-                                  ),
+                Positioned(
+                  left: ltMargin,
+                  bottom: ltMargin,
+                  child: IgnorePointer(
+                    child: AnimatedSlide(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      offset: widget.overlayConfig.isVisible
+                          ? Offset.zero
+                          : const Offset(-0.25, 0),
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 220),
+                        opacity: widget.overlayConfig.isVisible ? 1.0 : 0.0,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            constraints: BoxConstraints(maxWidth: cw * 0.60),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0F172A).withAlpha(220),
+                              border: Border(
+                                left: BorderSide(
+                                  color: const Color(0xFFEF4444),
+                                  width: ltBarW,
                                 ),
                               ),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: padH,
-                                vertical: padV,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (widget.overlayConfig.title.isNotEmpty)
-                                    Text(
-                                      widget.overlayConfig.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: titleSize,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.white,
-                                        height: 1.15,
-                                      ),
+                            ),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: ltPadH,
+                              vertical: ltPadV,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (widget.overlayConfig.title.isNotEmpty)
+                                  Text(
+                                    widget.overlayConfig.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: ltTitleSize,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                      height: 1.15,
                                     ),
-                                  if (widget.overlayConfig.subtitle.isNotEmpty) ...[
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      widget.overlayConfig.subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: subtitleSize,
-                                        color: Colors.grey.shade300,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.15,
-                                      ),
+                                  ),
+                                if (widget.overlayConfig.subtitle.isNotEmpty) ...[
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    widget.overlayConfig.subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: ltSubtitleSize,
+                                      color: Colors.grey.shade300,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.15,
                                     ),
-                                  ],
+                                  ),
                                 ],
-                              ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
 
                 // === NIVEL 3 (SUPERIOR): Marca de Agua / Logo fija con opacidad y escala ===

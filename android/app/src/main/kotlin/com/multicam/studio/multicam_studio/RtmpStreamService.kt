@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.library.generic.GenericStream
@@ -103,7 +104,7 @@ class RtmpStreamService : Service(), ConnectChecker {
             } else {
                 null
             }
-            val audioSource = micSource ?: NoAudioSource()
+            val audioSource: AudioSource = micSource ?: NoAudioSource()
             val stream = GenericStream(applicationContext, this, videoSource, audioSource)
             stream.getGlInterface().setForceRender(true, 24)
 

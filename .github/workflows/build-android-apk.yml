@@ -200,7 +200,13 @@ jobs:
 
       - name: Compilar APKs ligeros de NenoCam Studio (ARM64 + ARMv7)
         run: |
-          flutter build apk --release --split-per-abi
+          set -o pipefail
+          if ! flutter build apk --release --split-per-abi 2>&1 | tee /tmp/apk_build.log; then
+            grep -E "e: |Error:|FAILURE:|Exception:|Unresolved reference|overrides nothing|lib/" /tmp/apk_build.log | tail -n 25 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
           ls -lh build/app/outputs/flutter-apk/
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk

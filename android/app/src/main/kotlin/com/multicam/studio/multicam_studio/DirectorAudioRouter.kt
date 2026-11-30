@@ -1,7 +1,6 @@
 package com.multicam.studio.multicam_studio
 
 import android.content.Context
-import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaRecorder
@@ -16,59 +15,83 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Enrutador de audio dedicado para la Tablet/Teléfono Director (ej. Samsung Galaxy Tab S10 FE):
  * - Fuerza AudioManager a MODE_NORMAL para evitar bloqueos de WebRTC.
  * - Detecta y fija automáticamente la Consola USB-C / Micrófono externo como entrada preferida.
- * - Mantiene un AudioDeviceCallback activo en vivo para re-enlazar el audio automáticamente
- *   si abres Galería, agregas imágenes/videos o conectas la consola USB en medio del directo.
+ * - Mantiene un vigilante ligero cada 1.5 s durante transmisión/grabación para restaurar MODE_NORMAL
+ *   y re-enlazar la consola USB-C si Galería, videos o WebRTC alteran el audio en pleno vivo.
  */
 object DirectorAudioRouter {
 
     private val activeMicSources = CopyOnWriteArrayList<MicrophoneSource>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var deviceCallback: AudioDeviceCallback? = null
     private var monitoringContext: Context? = null
+    private var watchdogRunning: Boolean = false
+    private var lastPreferredDeviceId: Int = -1
+
+    private val audioWatchdog = object : Runnable {
+        override fun run() {
+            if (!watchdogRunning || activeMicSources.isEmpty()) {
+                watchdogRunning = false
+                return
+            }
+            val ctx = monitoringContext
+            if (ctx != null) {
+                maintainActiveAudioInputs(ctx)
+            }
+            if (watchdogRunning && activeMicSources.isNotEmpty()) {
+                mainHandler.postDelayed(this, 1500L)
+            }
+        }
+    }
 
     fun registerActiveMic(context: Context, mic: MicrophoneSource) {
         if (!activeMicSources.contains(mic)) {
             activeMicSources.add(mic)
         }
-        startDeviceMonitoring(context.applicationContext)
+        startWatchdog(context.applicationContext)
     }
 
     fun unregisterActiveMic(mic: MicrophoneSource) {
         activeMicSources.remove(mic)
         if (activeMicSources.isEmpty()) {
-            stopDeviceMonitoring()
+            stopWatchdog()
         }
     }
 
-    private fun startDeviceMonitoring(appContext: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || deviceCallback != null) return
-        try {
-            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-            val cb = object : AudioDeviceCallback() {
-                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-                    rebindActiveAudioInputs(appContext)
-                }
-
-                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-                    rebindActiveAudioInputs(appContext)
-                }
-            }
-            am.registerAudioDeviceCallback(cb, mainHandler)
-            deviceCallback = cb
-            monitoringContext = appContext
-        } catch (_: Exception) {
-        }
+    private fun startWatchdog(appContext: Context) {
+        monitoringContext = appContext
+        if (watchdogRunning) return
+        watchdogRunning = true
+        lastPreferredDeviceId = -1
+        mainHandler.removeCallbacks(audioWatchdog)
+        mainHandler.postDelayed(audioWatchdog, 1500L)
     }
 
-    private fun stopDeviceMonitoring() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        try {
-            val am = monitoringContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            deviceCallback?.let { am?.unregisterAudioDeviceCallback(it) }
-        } catch (_: Exception) {
-        }
-        deviceCallback = null
+    private fun stopWatchdog() {
+        watchdogRunning = false
+        lastPreferredDeviceId = -1
+        mainHandler.removeCallbacks(audioWatchdog)
         monitoringContext = null
+    }
+
+    private fun maintainActiveAudioInputs(context: Context) {
+        forceNormalAudioMode(context)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val preferred = findPreferredInputDevice(context)
+        val newId = preferred?.id ?: -1
+        val deviceChanged = newId != lastPreferredDeviceId
+        if (deviceChanged) {
+            lastPreferredDeviceId = newId
+        }
+        for (mic in activeMicSources) {
+            try {
+                if (deviceChanged) {
+                    mic.setPreferredDevice(preferred)
+                }
+                if (mic.isMuted()) {
+                    mic.unMute()
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /**
@@ -79,6 +102,7 @@ object DirectorAudioRouter {
         forceNormalAudioMode(context)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         val preferred = findPreferredInputDevice(context)
+        lastPreferredDeviceId = preferred?.id ?: -1
         for (mic in activeMicSources) {
             try {
                 mic.setPreferredDevice(preferred)

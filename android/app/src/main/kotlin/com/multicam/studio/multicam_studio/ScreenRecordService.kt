@@ -19,6 +19,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.library.base.recording.RecordController
@@ -140,7 +141,7 @@ class ScreenRecordService : Service() {
             } else {
                 null
             }
-            val audioSource = micSource ?: NoAudioSource()
+            val audioSource: AudioSource = micSource ?: NoAudioSource()
             val stream = GenericStream(applicationContext, noopConnectChecker, videoSource, audioSource)
             stream.getGlInterface().setForceRender(true, 24)
 
