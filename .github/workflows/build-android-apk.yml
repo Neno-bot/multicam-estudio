@@ -245,8 +245,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v1.9.0 (Audio Ininterrumpido En Vivo + Rótulo Lateral Compacto + QR Privado)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Audio continuo al agregar imágenes/videos/rótulos en vivo (mixWithOthers + AudioDeviceCallback), congelado automático de cuadro limpio al abrir teclado/galería/diálogos, rótulo compacto en panel lateral y QR 100% privado sin opción de descargar la app." \
+              --title "NenoCam Studio v2.0.0 (Vúmetro Audio En Vivo + Banco de Rótulos 1 Toque + 4 Estilos TV)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Vúmetro de audio en tiempo real (verde/amarillo/rojo) sin interferir con tu Consola USB-C, Banco de Rótulos favoritos en 1 toque guardados permanentemente y 4 estilos visuales de TV (Clásico, Azul TV, Dorado, Minimal), 100% fuera del cuadro en vivo." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -256,7 +256,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v1.9.0 (Audio Ininterrumpido En Vivo + Rótulo Lateral Compacto + QR Privado)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Audio continuo al agregar imágenes/videos/rótulos en vivo (mixWithOthers + AudioDeviceCallback), congelado automático de cuadro limpio al abrir teclado/galería/diálogos, rótulo compacto en panel lateral y QR 100% privado sin opción de descargar la app." \
+              --title "NenoCam Studio v2.0.0 (Vúmetro Audio En Vivo + Banco de Rótulos 1 Toque + 4 Estilos TV)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Vúmetro de audio en tiempo real (verde/amarillo/rojo) sin interferir con tu Consola USB-C, Banco de Rótulos favoritos en 1 toque guardados permanentemente y 4 estilos visuales de TV (Clásico, Azul TV, Dorado, Minimal), 100% fuera del cuadro en vivo." \
               --latest
           fi

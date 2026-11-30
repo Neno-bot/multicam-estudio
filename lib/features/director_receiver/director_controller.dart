@@ -21,6 +21,7 @@ import '../../services/discovery/local_discovery_service.dart';
 import '../../services/recording/gallery_recorder_service.dart';
 import '../../services/recording/program_recorder_service.dart';
 import '../../services/signaling/director_signaling_server.dart';
+import '../../services/storage/lower_third_preset_store.dart';
 import '../../services/streaming/rtmp_stream_service.dart';
 import '../../services/webrtc/director_webrtc_service.dart';
 
@@ -33,6 +34,7 @@ class DirectorController extends ChangeNotifier {
   final ProgramRecorderService _recorder = ProgramRecorderService();
   final GalleryRecorderService _galleryRecorder = GalleryRecorderService();
   final RtmpStreamService _rtmpService = RtmpStreamService();
+  final LowerThirdPresetStore _presetStore = LowerThirdPresetStore();
   final ImagePicker _imagePicker = ImagePicker();
   final Uuid _uuid = const Uuid();
 
@@ -61,6 +63,8 @@ class DirectorController extends ChangeNotifier {
   TransitionMode _transitionMode = TransitionMode.fade;
   bool _isFadingTransition = false;
   OverlayConfig _overlayConfig = const OverlayConfig();
+  List<LowerThirdPreset> _lowerThirdPresets =
+      LowerThirdPresetStore.defaultPresets();
 
   // v1.3-v1.4: Bandeja de Pauta Switcher (Múltiples imágenes + videos a la palma de la mano)
   final List<MediaCueItem> _mediaCues = [];
@@ -115,6 +119,10 @@ class DirectorController extends ChangeNotifier {
   TransitionMode get transitionMode => _transitionMode;
   bool get isFadingTransition => _isFadingTransition;
   OverlayConfig get overlayConfig => _overlayConfig;
+  List<LowerThirdPreset> get lowerThirdPresets =>
+      List.unmodifiable(_lowerThirdPresets);
+  Stream<AudioMeterReading> get audioMeterStream =>
+      _rtmpService.audioMeterStream;
   List<MediaCueItem> get mediaCues => List.unmodifiable(_mediaCues);
   List<MediaCueItem> get imageCues => _mediaCues
       .where((c) => c.type == MediaCueType.image)
@@ -208,9 +216,17 @@ class DirectorController extends ChangeNotifier {
 
     _listenRtmpEvents();
     _listenGalleryRecordEvents();
+    await _loadLowerThirdPresets();
     await refreshDirectorAudioRouting();
     _startTelemetryPolling();
     _isRunning = true;
+    _safeNotify();
+  }
+
+  Future<void> _loadLowerThirdPresets() async {
+    final loaded = await _presetStore.loadPresets();
+    if (_isDisposed) return;
+    _lowerThirdPresets = loaded;
     _safeNotify();
   }
 
@@ -1332,6 +1348,86 @@ class DirectorController extends ChangeNotifier {
   void updateOverlay(OverlayConfig config) {
     _overlayConfig = config;
     _safeNotify();
+  }
+
+  /// Lanza, cambia o quita un Rótulo guardado en 1 toque sin teclado ni interrupciones
+  void triggerLowerThirdPreset(String presetId) {
+    final idx = _lowerThirdPresets.indexWhere((p) => p.id == presetId);
+    if (idx == -1) return;
+    final preset = _lowerThirdPresets[idx];
+
+    if (_overlayConfig.isVisible && _overlayConfig.activePresetId == preset.id) {
+      _overlayConfig = _overlayConfig.copyWith(isVisible: false);
+    } else {
+      _overlayConfig = OverlayConfig(
+        isVisible: true,
+        title: preset.title,
+        subtitle: preset.subtitle,
+        style: preset.style,
+        activePresetId: preset.id,
+      );
+    }
+    _safeNotify();
+  }
+
+  /// Guarda un Rótulo en el Banco Rápido (1 toque) de forma persistente
+  Future<LowerThirdPreset?> saveLowerThirdPreset({
+    required String title,
+    required String subtitle,
+    required LowerThirdStyle style,
+    String? existingId,
+  }) async {
+    final cleanTitle = title.trim();
+    final cleanSubtitle = subtitle.trim();
+    if (cleanTitle.isEmpty) return null;
+
+    final updated = List<LowerThirdPreset>.from(_lowerThirdPresets);
+    LowerThirdPreset saved;
+
+    final existingIdx = existingId == null
+        ? -1
+        : updated.indexWhere((p) => p.id == existingId);
+    if (existingIdx != -1) {
+      saved = updated[existingIdx].copyWith(
+        title: cleanTitle,
+        subtitle: cleanSubtitle,
+        style: style,
+      );
+      updated[existingIdx] = saved;
+    } else {
+      saved = LowerThirdPreset(
+        id: _uuid.v4(),
+        title: cleanTitle,
+        subtitle: cleanSubtitle,
+        style: style,
+      );
+      updated.insert(0, saved);
+    }
+
+    _lowerThirdPresets = updated;
+    if (_overlayConfig.isVisible && _overlayConfig.activePresetId == saved.id) {
+      _overlayConfig = _overlayConfig.copyWith(
+        title: saved.title,
+        subtitle: saved.subtitle,
+        style: saved.style,
+      );
+    }
+    _safeNotify();
+    await _presetStore.savePresets(_lowerThirdPresets);
+    return saved;
+  }
+
+  Future<void> removeLowerThirdPreset(String presetId) async {
+    _lowerThirdPresets =
+        _lowerThirdPresets.where((p) => p.id != presetId).toList();
+    if (_overlayConfig.activePresetId == presetId) {
+      _overlayConfig = _overlayConfig.copyWith(
+        isVisible: false,
+        clearActivePresetId: true,
+      );
+    }
+    _safeNotify();
+    await _presetStore.savePresets(_lowerThirdPresets);
   }
 
   void remoteSwitchCamera(String cameraId) {

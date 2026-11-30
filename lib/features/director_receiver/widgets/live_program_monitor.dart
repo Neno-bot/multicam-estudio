@@ -328,7 +328,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                     ),
                   ),
 
-                // Rótulo de texto Lower Third compacto y proporcional al cuadro 16:9 (Nivel Medio)
+                // Rótulo de texto Lower Third compacto, proporcional y con estilos de TV (Nivel Medio)
                 Positioned(
                   left: ltMargin,
                   bottom: ltMargin,
@@ -344,16 +344,12 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                         opacity: widget.overlayConfig.isVisible ? 1.0 : 0.0,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(6),
-                          child: Container(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
                             constraints: BoxConstraints(maxWidth: cw * 0.60),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0F172A).withAlpha(220),
-                              border: Border(
-                                left: BorderSide(
-                                  color: const Color(0xFFEF4444),
-                                  width: ltBarW,
-                                ),
-                              ),
+                            decoration: _lowerThirdDecoration(
+                              widget.overlayConfig.style,
+                              ltBarW,
                             ),
                             padding: EdgeInsets.symmetric(
                               horizontal: ltPadH,
@@ -383,7 +379,10 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: ltSubtitleSize,
-                                      color: Colors.grey.shade300,
+                                      color: widget.overlayConfig.style ==
+                                              LowerThirdStyle.ministryGold
+                                          ? const Color(0xFFFDE68A)
+                                          : Colors.grey.shade300,
                                       fontWeight: FontWeight.w500,
                                       height: 1.15,
                                     ),
@@ -654,6 +653,49 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
         Expanded(child: framed16x9Canvas),
       ],
     );
+  }
+
+  BoxDecoration _lowerThirdDecoration(LowerThirdStyle style, double barW) {
+    switch (style) {
+      case LowerThirdStyle.classicRed:
+        return BoxDecoration(
+          color: const Color(0xFF0F172A).withAlpha(225),
+          border: Border(
+            left: BorderSide(color: const Color(0xFFEF4444), width: barW),
+          ),
+        );
+      case LowerThirdStyle.broadcastBlue:
+        return BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              const Color(0xFF0B1936).withAlpha(235),
+              const Color(0xFF1E3A8A).withAlpha(210),
+            ],
+          ),
+          border: Border(
+            left: BorderSide(color: const Color(0xFF60A5FA), width: barW),
+          ),
+        );
+      case LowerThirdStyle.ministryGold:
+        return BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              const Color(0xFF14110B).withAlpha(235),
+              const Color(0xFF2B2111).withAlpha(215),
+            ],
+          ),
+          border: Border(
+            left: BorderSide(color: const Color(0xFFF59E0B), width: barW),
+          ),
+        );
+      case LowerThirdStyle.minimalGlass:
+        return BoxDecoration(
+          color: const Color(0xFF090D16).withAlpha(182),
+          border: Border(
+            left: BorderSide(color: Colors.white, width: barW),
+          ),
+        );
+    }
   }
 
   Widget _buildVideoLayer(VideoPlayerController vc) {

@@ -62,17 +62,37 @@ void main() {
     });
   });
 
-  group('OverlayConfig', () {
-    test('copyWith conserva campos no modificados', () {
+  group('OverlayConfig & LowerThirdPreset', () {
+    test('copyWith conserva campos no modificados y soporta estilos', () {
       const base = OverlayConfig(
         isVisible: false,
         title: 'Conferencia',
         subtitle: 'Sala A',
+        style: LowerThirdStyle.ministryGold,
+        activePresetId: 'p1',
       );
       final live = base.copyWith(isVisible: true);
       expect(live.isVisible, true);
       expect(live.title, 'Conferencia');
       expect(live.subtitle, 'Sala A');
+      expect(live.style, LowerThirdStyle.ministryGold);
+      expect(live.activePresetId, 'p1');
+      expect(live.copyWith(clearActivePresetId: true).activePresetId, isNull);
+    });
+
+    test('serializa y deserializa presets de 1 toque', () {
+      const preset = LowerThirdPreset(
+        id: 'p-alabanza',
+        title: 'Alabanza',
+        subtitle: 'En Vivo',
+        style: LowerThirdStyle.broadcastBlue,
+      );
+      final restored = LowerThirdPreset.fromJson(preset.toJson());
+      expect(restored.id, 'p-alabanza');
+      expect(restored.title, 'Alabanza');
+      expect(restored.subtitle, 'En Vivo');
+      expect(restored.style, LowerThirdStyle.broadcastBlue);
+      expect(LowerThirdStyle.fromId('invalido'), LowerThirdStyle.classicRed);
     });
   });
 

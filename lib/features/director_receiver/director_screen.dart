@@ -7,6 +7,7 @@ import '../../core/models/media_overlay_config.dart';
 import '../../core/models/overlay_config.dart';
 import '../../core/utils/device_utils.dart';
 import 'director_controller.dart';
+import 'widgets/audio_vu_meter.dart';
 import 'widgets/camera_slot_tile.dart';
 import 'widgets/director_qr_dialog.dart';
 import 'widgets/live_program_monitor.dart';
@@ -490,6 +491,12 @@ class _DirectorViewState extends State<_DirectorView> {
                                   (ctrl.showPautaPanel &&
                                       ctrl.sideTab == DirectorSideTab.rotulo),
                               onTap: ctrl.openRotuloTab,
+                            ),
+                            const SizedBox(width: 7),
+                            AudioVuMeter(
+                              stream: ctrl.audioMeterStream,
+                              isExternalConsole: ctrl.hasExternalAudioConsole,
+                              onTap: ctrl.refreshDirectorAudioRouting,
                             ),
                             const SizedBox(width: 7),
                             _ActionChip(

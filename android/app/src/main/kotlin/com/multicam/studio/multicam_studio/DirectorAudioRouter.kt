@@ -1,15 +1,24 @@
 package com.multicam.studio.multicam_studio
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.pedro.encoder.input.audio.CustomAudioEffect
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.library.generic.GenericStream
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Enrutador de audio dedicado para la Tablet/Teléfono Director (ej. Samsung Galaxy Tab S10 FE):
@@ -17,6 +26,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * - Detecta y fija automáticamente la Consola USB-C / Micrófono externo como entrada preferida.
  * - Mantiene un vigilante ligero cada 1.5 s durante transmisión/grabación para restaurar MODE_NORMAL
  *   y re-enlazar la consola USB-C si Galería, videos o WebRTC alteran el audio en pleno vivo.
+ * - Mide el nivel de audio real (Vúmetro) directamente desde el flujo PCM del en vivo/grabación
+ *   sin abrir un segundo micrófono ni interferir jamás con la consola USB-C.
  */
 object DirectorAudioRouter {
 
@@ -25,6 +36,33 @@ object DirectorAudioRouter {
     private var monitoringContext: Context? = null
     private var watchdogRunning: Boolean = false
     private var lastPreferredDeviceId: Int = -1
+
+    // --- Estado del Vúmetro en tiempo real (0.0 .. 1.0) ---
+    @Volatile
+    private var currentLevel: Float = 0f
+
+    @Volatile
+    private var currentPeak: Float = 0f
+
+    @Volatile
+    private var lastSampleAtMs: Long = 0L
+
+    // --- Monitor previo al vivo (se libera 100% antes de iniciar RTMP o Grabación) ---
+    private val idleLock = Any()
+    private val idleRunning = AtomicBoolean(false)
+    @Volatile
+    private var idleMeterWanted: Boolean = false
+    @Volatile
+    private var idleContext: Context? = null
+    private var idleThread: Thread? = null
+    private var idleRecord: AudioRecord? = null
+
+    private val restartIdleRunnable = Runnable {
+        val ctx = idleContext
+        if (idleMeterWanted && activeMicSources.isEmpty() && ctx != null) {
+            launchIdleRecorder(ctx)
+        }
+    }
 
     private val audioWatchdog = object : Runnable {
         override fun run() {
@@ -42,7 +80,200 @@ object DirectorAudioRouter {
         }
     }
 
+    fun startIdleMeter(context: Context) {
+        val appCtx = context.applicationContext
+        idleContext = appCtx
+        idleMeterWanted = true
+        if (activeMicSources.isNotEmpty()) {
+            // Ya hay transmisión/grabación activa: el vúmetro lee directo del PCM en vivo.
+            return
+        }
+        launchIdleRecorder(appCtx)
+    }
+
+    fun stopIdleMeter(keepWanted: Boolean = false) {
+        mainHandler.removeCallbacks(restartIdleRunnable)
+        if (!keepWanted) {
+            idleMeterWanted = false
+        }
+        idleRunning.set(false)
+        val threadToJoin: Thread?
+        synchronized(idleLock) {
+            try {
+                idleRecord?.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                idleRecord?.release()
+            } catch (_: Exception) {
+            }
+            idleRecord = null
+            threadToJoin = idleThread
+            idleThread = null
+        }
+        try {
+            if (threadToJoin != null && threadToJoin !== Thread.currentThread()) {
+                threadToJoin.join(180)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun onActivityPaused() {
+        // Solo pausa el monitor previo (NUNCA toca una transmisión o grabación activa)
+        if (activeMicSources.isEmpty()) {
+            stopIdleMeter(keepWanted = true)
+        }
+    }
+
+    fun onActivityResumed(context: Context) {
+        rebindActiveAudioInputs(context)
+        if (idleMeterWanted && activeMicSources.isEmpty()) {
+            idleContext = context.applicationContext
+            mainHandler.removeCallbacks(restartIdleRunnable)
+            mainHandler.postDelayed(restartIdleRunnable, 250L)
+        }
+    }
+
+    private fun launchIdleRecorder(appContext: Context) {
+        if (activeMicSources.isNotEmpty() || idleRunning.get()) return
+        val hasPerm = ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) return
+
+        synchronized(idleLock) {
+            if (activeMicSources.isNotEmpty() || idleRunning.get()) return
+            idleRunning.set(true)
+            val t = Thread({
+                var rec: AudioRecord? = null
+                try {
+                    forceNormalAudioMode(appContext)
+                    val preferred = findPreferredInputDevice(appContext)
+                    val sourceType = if (isExternalConsoleDevice(preferred)) {
+                        MediaRecorder.AudioSource.MIC
+                    } else {
+                        MediaRecorder.AudioSource.CAMCORDER
+                    }
+                    val sampleRate = 44100
+                    val minBuf = AudioRecord.getMinBufferSize(
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    )
+                    if (minBuf <= 0) return@Thread
+                    val bufSize = minBuf.coerceAtLeast(2048)
+                    val created = AudioRecord(
+                        sourceType,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        bufSize,
+                    )
+                    if (created.state != AudioRecord.STATE_INITIALIZED) {
+                        created.release()
+                        return@Thread
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && preferred != null) {
+                        try {
+                            created.setPreferredDevice(preferred)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    synchronized(idleLock) {
+                        if (!idleRunning.get() || activeMicSources.isNotEmpty()) {
+                            created.release()
+                            return@Thread
+                        }
+                        rec = created
+                        idleRecord = created
+                    }
+                    created.startRecording()
+                    val buffer = ByteArray(1024)
+                    while (idleRunning.get() && activeMicSources.isEmpty()) {
+                        val read = created.read(buffer, 0, buffer.size)
+                        if (read > 0) {
+                            updateLevelFromPcmBytes(buffer, read)
+                        } else if (read < 0) {
+                            break
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    synchronized(idleLock) {
+                        try {
+                            rec?.stop()
+                        } catch (_: Exception) {
+                        }
+                        try {
+                            rec?.release()
+                        } catch (_: Exception) {
+                        }
+                        if (idleRecord === rec) {
+                            idleRecord = null
+                        }
+                        idleRunning.set(false)
+                    }
+                }
+            }, "NenoCamVuIdle")
+            t.isDaemon = true
+            idleThread = t
+            t.start()
+        }
+    }
+
+    private fun updateLevelFromPcmBytes(pcm: ByteArray, length: Int = pcm.size) {
+        if (length < 4) return
+        var sumSq = 0.0
+        var maxAbs = 0
+        var count = 0
+        var i = 0
+        val limit = length - 1
+        while (i < limit) {
+            val lo = pcm[i].toInt() and 0xFF
+            val hi = pcm[i + 1].toInt()
+            val sample = (hi shl 8) or lo
+            val a = abs(sample)
+            if (a > maxAbs) maxAbs = a
+            val norm = sample / 32768.0
+            sumSq += norm * norm
+            count++
+            i += 4
+        }
+        if (count == 0) return
+        val rms = sqrt(sumSq / count).toFloat()
+        val peak = (maxAbs / 32768f).coerceIn(0f, 1f)
+        val display = (sqrt(rms.toDouble()).toFloat() * 1.15f).coerceIn(0f, 1f)
+        currentLevel = if (display >= currentLevel) {
+            display
+        } else {
+            currentLevel * 0.65f + display * 0.35f
+        }
+        currentPeak = if (peak >= currentPeak) {
+            peak
+        } else {
+            currentPeak * 0.80f + peak * 0.20f
+        }
+        lastSampleAtMs = System.currentTimeMillis()
+    }
+
+    fun getAudioMeterSnapshot(): Map<String, Any> {
+        val now = System.currentTimeMillis()
+        if (now - lastSampleAtMs > 600L) {
+            currentLevel = 0f
+            currentPeak = 0f
+        }
+        return mapOf(
+            "level" to currentLevel.toDouble(),
+            "peak" to currentPeak.toDouble(),
+            "clipping" to (currentPeak >= 0.92f),
+            "liveActive" to activeMicSources.isNotEmpty(),
+        )
+    }
+
     fun registerActiveMic(context: Context, mic: MicrophoneSource) {
+        stopIdleMeter(keepWanted = true)
         if (!activeMicSources.contains(mic)) {
             activeMicSources.add(mic)
         }
@@ -53,6 +284,10 @@ object DirectorAudioRouter {
         activeMicSources.remove(mic)
         if (activeMicSources.isEmpty()) {
             stopWatchdog()
+            if (idleMeterWanted && idleContext != null) {
+                mainHandler.removeCallbacks(restartIdleRunnable)
+                mainHandler.postDelayed(restartIdleRunnable, 400L)
+            }
         }
     }
 
@@ -187,6 +422,8 @@ object DirectorAudioRouter {
     }
 
     fun createConfiguredMicrophoneSource(context: Context): MicrophoneSource {
+        // Libera el monitor previo antes de abrir la entrada real para transmisión/grabación
+        stopIdleMeter(keepWanted = true)
         forceNormalAudioMode(context)
         val preferred = findPreferredInputDevice(context)
         val sourceType = if (isExternalConsoleDevice(preferred)) {
@@ -195,6 +432,12 @@ object DirectorAudioRouter {
             MediaRecorder.AudioSource.CAMCORDER
         }
         val mic = MicrophoneSource(sourceType)
+        mic.setAudioEffect(object : CustomAudioEffect() {
+            override fun process(pcmBuffer: ByteArray): ByteArray {
+                updateLevelFromPcmBytes(pcmBuffer, pcmBuffer.size)
+                return pcmBuffer
+            }
+        })
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && preferred != null) {
             try {
                 mic.setPreferredDevice(preferred)

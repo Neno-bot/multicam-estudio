@@ -9,15 +9,33 @@ class RtmpStreamEvent {
   const RtmpStreamEvent({required this.event, required this.message});
 }
 
-/// Puente nativo hacia Android RtmpStreamService (RootEncoder + MediaProjection)
-/// para transmitir hacia YouTube Live (RTMP) y Facebook Live (RTMPS).
+class AudioMeterReading {
+  final double level;
+  final double peak;
+  final bool clipping;
+  final bool liveActive;
+
+  const AudioMeterReading({
+    this.level = 0.0,
+    this.peak = 0.0,
+    this.clipping = false,
+    this.liveActive = false,
+  });
+}
+
+/// Puente nativo hacia Android RtmpStreamService (RootEncoder + PixelCopy)
+/// para transmitir hacia YouTube Live (RTMP) y Facebook Live (RTMPS)
+/// y leer el Vúmetro de audio en tiempo real.
 class RtmpStreamService {
   static const MethodChannel _methodChannel =
       MethodChannel('com.nenocam.studio/rtmp');
   static const EventChannel _eventChannel =
       EventChannel('com.nenocam.studio/rtmp_events');
+  static const EventChannel _audioMeterChannel =
+      EventChannel('com.nenocam.studio/audio_meter');
 
   Stream<RtmpStreamEvent>? _events;
+  Stream<AudioMeterReading>? _audioMeter;
 
   Stream<RtmpStreamEvent> get events {
     _events ??= _eventChannel.receiveBroadcastStream().map((dynamic raw) {
@@ -28,6 +46,28 @@ class RtmpStreamService {
       );
     });
     return _events!;
+  }
+
+  Stream<AudioMeterReading> get audioMeterStream {
+    _audioMeter ??=
+        _audioMeterChannel.receiveBroadcastStream().map((dynamic raw) {
+      if (raw is Map) {
+        final level = (raw['level'] is num)
+            ? (raw['level'] as num).toDouble().clamp(0.0, 1.0)
+            : 0.0;
+        final peak = (raw['peak'] is num)
+            ? (raw['peak'] as num).toDouble().clamp(0.0, 1.0)
+            : 0.0;
+        return AudioMeterReading(
+          level: level,
+          peak: peak,
+          clipping: raw['clipping'] == true,
+          liveActive: raw['liveActive'] == true,
+        );
+      }
+      return const AudioMeterReading();
+    }).handleError((_) {});
+    return _audioMeter!;
   }
 
   /// Congela el último cuadro limpio mientras se abre el teclado, un diálogo o la Galería en vivo

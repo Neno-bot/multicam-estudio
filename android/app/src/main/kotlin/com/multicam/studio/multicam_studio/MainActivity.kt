@@ -17,11 +17,26 @@ class MainActivity : FlutterActivity() {
         private const val EVENT_CHANNEL = "com.nenocam.studio/rtmp_events"
         private const val RECORDER_METHOD_CHANNEL = "com.nenocam.studio/recorder"
         private const val RECORDER_EVENT_CHANNEL = "com.nenocam.studio/recorder_events"
+        private const val AUDIO_METER_EVENT_CHANNEL = "com.nenocam.studio/audio_meter"
     }
 
     private var eventSink: EventChannel.EventSink? = null
     private var recorderEventSink: EventChannel.EventSink? = null
+    private var audioMeterSink: EventChannel.EventSink? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val audioMeterTicker = object : Runnable {
+        override fun run() {
+            val sink = audioMeterSink ?: return
+            try {
+                sink.success(DirectorAudioRouter.getAudioMeterSnapshot())
+            } catch (_: Exception) {
+            }
+            if (audioMeterSink != null) {
+                mainHandler.postDelayed(this, 90L)
+            }
+        }
+    }
 
     // Usa FlutterTextureView para que PixelCopy capture el video real (cámaras, videos, capas)
     // sin quedar en negro por el agujero de SurfaceView.
@@ -37,16 +52,20 @@ class MainActivity : FlutterActivity() {
         ProgramCanvasCapture.attachActivity(this)
         ProgramCanvasCapture.setActivityPaused(false)
         // Al volver de la Galería / selector de archivos en pleno vivo, re-asegura el audio USB-C
-        DirectorAudioRouter.rebindActiveAudioInputs(applicationContext)
+        DirectorAudioRouter.onActivityResumed(applicationContext)
     }
 
     override fun onPause() {
         // Congela el último cuadro limpio mientras se abre Galería / otra pantalla del sistema
         ProgramCanvasCapture.setActivityPaused(true)
+        DirectorAudioRouter.onActivityPaused()
         super.onPause()
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(audioMeterTicker)
+        audioMeterSink = null
+        DirectorAudioRouter.stopIdleMeter(keepWanted = false)
         ProgramCanvasCapture.detachActivity(this)
         super.onDestroy()
     }
@@ -54,6 +73,23 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ProgramCanvasCapture.attachActivity(this)
+
+        // --- Canal de Vúmetro de Audio en tiempo real (Consola USB-C / Micrófono Director) ---
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_METER_EVENT_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    audioMeterSink = events
+                    DirectorAudioRouter.startIdleMeter(applicationContext)
+                    mainHandler.removeCallbacks(audioMeterTicker)
+                    mainHandler.post(audioMeterTicker)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    mainHandler.removeCallbacks(audioMeterTicker)
+                    audioMeterSink = null
+                    DirectorAudioRouter.stopIdleMeter(keepWanted = false)
+                }
+            })
 
         // --- Canal de eventos y comandos RTMP (YouTube / Facebook Live — SOLO cuadro EN VIVO) ---
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
