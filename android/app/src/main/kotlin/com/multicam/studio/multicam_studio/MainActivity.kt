@@ -35,6 +35,15 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         ProgramCanvasCapture.attachActivity(this)
+        ProgramCanvasCapture.setActivityPaused(false)
+        // Al volver de la Galería / selector de archivos en pleno vivo, re-asegura el audio USB-C
+        DirectorAudioRouter.rebindActiveAudioInputs(applicationContext)
+    }
+
+    override fun onPause() {
+        // Congela el último cuadro limpio mientras se abre Galería / otra pantalla del sistema
+        ProgramCanvasCapture.setActivityPaused(true)
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -69,8 +78,14 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "setFreezeFrame" -> {
+                        val frozen = call.argument<Boolean>("frozen") ?: false
+                        ProgramCanvasCapture.setUiFrozen(frozen)
+                        result.success(true)
+                    }
+
                     "refreshAudioRouting" -> {
-                        DirectorAudioRouter.forceNormalAudioMode(applicationContext)
+                        DirectorAudioRouter.rebindActiveAudioInputs(applicationContext)
                         result.success(DirectorAudioRouter.getAudioInputInfo(applicationContext))
                     }
 

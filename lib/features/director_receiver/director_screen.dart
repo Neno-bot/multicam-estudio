@@ -4,14 +4,12 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/network_constants.dart';
 import '../../core/models/media_overlay_config.dart';
-import '../../core/models/overlay_config.dart';
 import '../../core/utils/device_utils.dart';
 import 'director_controller.dart';
 import 'widgets/camera_slot_tile.dart';
 import 'widgets/director_qr_dialog.dart';
 import 'widgets/live_program_monitor.dart';
 import 'widgets/live_stream_dialog.dart';
-import 'widgets/lower_third_dialog.dart';
 import 'widgets/media_manager_dialog.dart';
 import 'widgets/media_pauta_panel.dart';
 import 'widgets/preview_monitor.dart';
@@ -46,61 +44,95 @@ class _DirectorScreenState extends State<DirectorScreen> {
   }
 }
 
-class _DirectorView extends StatelessWidget {
+class _DirectorView extends StatefulWidget {
   const _DirectorView();
 
-  void _showQrDialog(
-    BuildContext context,
-    DirectorController ctrl, {
-    int initialTab = 0,
-  }) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => DirectorQrDialog(
-        hostIp: ctrl.localIp,
-        port: NetworkConstants.signalingPort,
-        initialTab: initialTab,
-      ),
-    );
-  }
+  @override
+  State<_DirectorView> createState() => _DirectorViewState();
+}
 
-  Future<void> _showLowerThirdDialog(
-    BuildContext context,
-    DirectorController ctrl,
-  ) async {
-    final result = await showDialog<OverlayConfig>(
-      context: context,
-      builder: (_) => LowerThirdDialog(initialConfig: ctrl.overlayConfig),
-    );
-    if (result != null) {
-      ctrl.updateOverlay(result);
+class _DirectorViewState extends State<_DirectorView> {
+  bool _dialogOpen = false;
+  bool _lastKeyboardOpen = false;
+
+  void _syncFreezeState(DirectorController ctrl, {bool? keyboardOpen}) {
+    final kb = keyboardOpen ?? _lastKeyboardOpen;
+    final shouldFreeze = _dialogOpen || kb;
+    if (shouldFreeze) {
+      ctrl.setBroadcastFreeze(true);
+    } else {
+      // Pequeña espera al cerrar teclado/diálogo para que termine su animación antes de descongelar
+      Future.delayed(const Duration(milliseconds: 260), () {
+        if (!mounted) return;
+        if (!_dialogOpen && !_lastKeyboardOpen) {
+          ctrl.setBroadcastFreeze(false);
+        }
+      });
     }
   }
 
-  void _showMediaDialog(BuildContext context, DirectorController ctrl) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => ChangeNotifierProvider.value(
-        value: ctrl,
-        child: const MediaManagerDialog(),
-      ),
-    );
+  Future<void> _showQrDialog(
+    BuildContext context,
+    DirectorController ctrl,
+  ) async {
+    _dialogOpen = true;
+    _syncFreezeState(ctrl);
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => DirectorQrDialog(
+          hostIp: ctrl.localIp,
+          port: NetworkConstants.signalingPort,
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+      _syncFreezeState(ctrl);
+    }
+  }
+
+  Future<void> _showMediaDialog(
+    BuildContext context,
+    DirectorController ctrl,
+  ) async {
+    _dialogOpen = true;
+    _syncFreezeState(ctrl);
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => ChangeNotifierProvider.value(
+          value: ctrl,
+          child: const MediaManagerDialog(),
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+      _syncFreezeState(ctrl);
+    }
   }
 
   Future<void> _showLiveStreamDialog(
     BuildContext context,
     DirectorController ctrl,
   ) async {
-    final config = await showDialog<LiveStreamConfig>(
-      context: context,
-      builder: (_) => LiveStreamDialog(
-        isCurrentlyStreaming: ctrl.isRtmpLive,
-        currentStatusMessage: ctrl.rtmpStatusMessage,
-        onStopStream: ctrl.stopRtmpLive,
-      ),
-    );
+    _dialogOpen = true;
+    _syncFreezeState(ctrl);
+    LiveStreamConfig? config;
+    try {
+      config = await showDialog<LiveStreamConfig>(
+        context: context,
+        builder: (_) => LiveStreamDialog(
+          isCurrentlyStreaming: ctrl.isRtmpLive,
+          currentStatusMessage: ctrl.rtmpStatusMessage,
+          onStopStream: ctrl.stopRtmpLive,
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+      _syncFreezeState(ctrl);
+    }
 
-    if (config == null) return;
+    if (config == null || !context.mounted) return;
     await ctrl.startRtmpLive(
       rtmpUrl: config.fullRtmpUrl,
       bitrateKbps: config.bitrateKbps,
@@ -109,7 +141,7 @@ class _DirectorView extends StatelessWidget {
 
     if (context.mounted && ctrl.lastError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ctrl.lastError!)),
+        SnackBar(content: Text(ctrl.consumeLastError()!)),
       );
     }
   }
@@ -131,10 +163,18 @@ class _DirectorView extends StatelessWidget {
       return;
     }
 
-    final config = await showDialog<GalleryRecordConfig>(
-      context: context,
-      builder: (_) => const RecordGalleryDialog(),
-    );
+    _dialogOpen = true;
+    _syncFreezeState(ctrl);
+    GalleryRecordConfig? config;
+    try {
+      config = await showDialog<GalleryRecordConfig>(
+        context: context,
+        builder: (_) => const RecordGalleryDialog(),
+      );
+    } finally {
+      _dialogOpen = false;
+      _syncFreezeState(ctrl);
+    }
     if (config == null || !context.mounted) return;
 
     await ctrl.startGalleryRecording(
@@ -155,6 +195,14 @@ class _DirectorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<DirectorController>();
+
+    // Congela automáticamente el cuadro limpio mientras el teclado está abierto
+    // para que jamás se vea en vivo lo que escribes en la Tablet/Teléfono.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
+    if (keyboardOpen != _lastKeyboardOpen) {
+      _lastKeyboardOpen = keyboardOpen;
+      _syncFreezeState(ctrl, keyboardOpen: keyboardOpen);
+    }
 
     // Mostrar notificación inmediata cuando la grabación termina de guardarse en la Galería
     if (ctrl.lastSavedRecordingMessage != null) {
@@ -437,9 +485,10 @@ class _DirectorView extends StatelessWidget {
                               color: ctrl.overlayConfig.isVisible
                                   ? const Color(0xFFEF4444)
                                   : Colors.grey.shade400,
-                              highlighted: ctrl.overlayConfig.isVisible,
-                              onTap: () =>
-                                  _showLowerThirdDialog(context, ctrl),
+                              highlighted: ctrl.overlayConfig.isVisible ||
+                                  (ctrl.showPautaPanel &&
+                                      ctrl.sideTab == DirectorSideTab.rotulo),
+                              onTap: ctrl.openRotuloTab,
                             ),
                             const SizedBox(width: 7),
                             _ActionChip(

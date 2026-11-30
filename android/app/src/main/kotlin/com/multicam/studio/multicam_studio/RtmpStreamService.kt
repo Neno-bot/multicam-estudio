@@ -37,6 +37,7 @@ class RtmpStreamService : Service(), ConnectChecker {
     }
 
     private var genericStream: GenericStream? = null
+    private var activeMicSource: MicrophoneSource? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -97,15 +98,16 @@ class RtmpStreamService : Service(), ConnectChecker {
             val useAudio = audioEnabled && hasMicPermission
 
             val videoSource = ProgramCanvasVideoSource()
-            val audioSource = if (useAudio) {
+            val micSource = if (useAudio) {
                 DirectorAudioRouter.createConfiguredMicrophoneSource(applicationContext)
             } else {
-                NoAudioSource()
+                null
             }
+            val audioSource = micSource ?: NoAudioSource()
             val stream = GenericStream(applicationContext, this, videoSource, audioSource)
-            stream.getGlInterface().setForceRender(true, 25)
+            stream.getGlInterface().setForceRender(true, 24)
 
-            val videoOk = stream.prepareVideo(1280, 720, bitrate, 25, 2, 0)
+            val videoOk = stream.prepareVideo(1280, 720, bitrate, 24, 2, 0)
             val audioOk = if (useAudio) {
                 DirectorAudioRouter.prepareStreamAudio(stream, applicationContext)
             } else {
@@ -113,6 +115,10 @@ class RtmpStreamService : Service(), ConnectChecker {
             }
 
             if (videoOk && audioOk) {
+                if (micSource != null) {
+                    activeMicSource = micSource
+                    DirectorAudioRouter.registerActiveMic(applicationContext, micSource)
+                }
                 genericStream = stream
                 isLiveStreaming = true
                 eventCallback?.invoke("connecting", "Conectando a servidor RTMP...")
@@ -133,6 +139,8 @@ class RtmpStreamService : Service(), ConnectChecker {
     }
 
     private fun stopRtmpBroadcast() {
+        activeMicSource?.let { DirectorAudioRouter.unregisterActiveMic(it) }
+        activeMicSource = null
         try {
             if (genericStream?.isStreaming == true) {
                 genericStream?.stopStream()

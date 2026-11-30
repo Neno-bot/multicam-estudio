@@ -55,6 +55,7 @@ class ScreenRecordService : Service() {
     }
 
     private var genericStream: GenericStream? = null
+    private var activeMicSource: MicrophoneSource? = null
     private var tempOutputFile: File? = null
     private var outputFileName: String = ""
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -134,15 +135,16 @@ class ScreenRecordService : Service() {
             tempOutputFile = cacheFile
 
             val videoSource = ProgramCanvasVideoSource()
-            val audioSource = if (useAudio) {
+            val micSource = if (useAudio) {
                 DirectorAudioRouter.createConfiguredMicrophoneSource(applicationContext)
             } else {
-                NoAudioSource()
+                null
             }
+            val audioSource = micSource ?: NoAudioSource()
             val stream = GenericStream(applicationContext, noopConnectChecker, videoSource, audioSource)
-            stream.getGlInterface().setForceRender(true, 25)
+            stream.getGlInterface().setForceRender(true, 24)
 
-            val videoOk = stream.prepareVideo(width, height, bitrate, 25, 2, 0)
+            val videoOk = stream.prepareVideo(width, height, bitrate, 24, 2, 0)
             val audioOk = if (useAudio) {
                 DirectorAudioRouter.prepareStreamAudio(stream, applicationContext)
             } else {
@@ -156,6 +158,10 @@ class ScreenRecordService : Service() {
                 return
             }
 
+            if (micSource != null) {
+                activeMicSource = micSource
+                DirectorAudioRouter.registerActiveMic(applicationContext, micSource)
+            }
             genericStream = stream
             stream.startRecord(
                 cacheFile.absolutePath,
@@ -262,6 +268,8 @@ class ScreenRecordService : Service() {
     }
 
     private fun cleanupStream() {
+        activeMicSource?.let { DirectorAudioRouter.unregisterActiveMic(it) }
+        activeMicSource = null
         try {
             if (genericStream?.isRecording == true) {
                 genericStream?.stopRecord()

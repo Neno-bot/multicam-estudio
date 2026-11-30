@@ -6,23 +6,25 @@ import 'package:provider/provider.dart';
 import '../../../core/models/media_cue_item.dart';
 import '../../../core/models/media_overlay_config.dart';
 import '../director_controller.dart';
+import 'lower_third_panel.dart';
 import 'overlay_layers_panel.dart';
 
-/// Columna derecha con pestañas independientes:
-/// - PAUTA MEDIA: dos cuadros separados y deslizables (IMÁGENES arriba + VIDEOS abajo)
-/// - CAPAS / OVERLAYS: Downstream Keyer independiente (Marca de Agua fija + Plantillas PNG/GIF/WebM)
+/// Columna derecha con 3 pestañas independientes fuera del monitor EN VIVO:
+/// - PAUTA: dos cuadros separados y deslizables (IMÁGENES arriba + VIDEOS abajo)
+/// - CAPAS: Downstream Keyer independiente (Marca de Agua fija + Plantillas PNG/GIF/WebM)
+/// - RÓTULO: Editor de título/subtítulo en vivo sin tapar el monitor
 class MediaPautaPanel extends StatelessWidget {
   const MediaPautaPanel({super.key});
 
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<DirectorController>();
-    final isOverlaysTab = ctrl.sideTab == DirectorSideTab.overlays;
+    final sideTab = ctrl.sideTab;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Selector superior de pestaña: PAUTA MEDIA | CAPAS / OVERLAYS
+        // Selector superior de pestaña: PAUTA | CAPAS | RÓTULO
         Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
@@ -37,21 +39,33 @@ class MediaPautaPanel extends StatelessWidget {
                   icon: Icons.dashboard_customize_rounded,
                   label: 'PAUTA',
                   badgeCount: ctrl.mediaCues.length,
-                  selected: !isOverlaysTab,
+                  selected: sideTab == DirectorSideTab.pauta,
                   accentColor: const Color(0xFF3B82F6),
                   onTap: () => ctrl.setSideTab(DirectorSideTab.pauta),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 3),
               Expanded(
                 child: _SideTabPill(
                   icon: Icons.layers_rounded,
                   label: 'CAPAS',
                   badgeCount: ctrl.activeOverlayCount,
                   badgeLive: ctrl.activeOverlayCount > 0,
-                  selected: isOverlaysTab,
+                  selected: sideTab == DirectorSideTab.overlays,
                   accentColor: const Color(0xFF22C55E),
                   onTap: () => ctrl.setSideTab(DirectorSideTab.overlays),
+                ),
+              ),
+              const SizedBox(width: 3),
+              Expanded(
+                child: _SideTabPill(
+                  icon: Icons.subtitles_rounded,
+                  label: 'RÓTULO',
+                  badgeCount: ctrl.overlayConfig.isVisible ? 1 : 0,
+                  badgeLive: ctrl.overlayConfig.isVisible,
+                  selected: sideTab == DirectorSideTab.rotulo,
+                  accentColor: const Color(0xFFEF4444),
+                  onTap: () => ctrl.setSideTab(DirectorSideTab.rotulo),
                 ),
               ),
             ],
@@ -60,50 +74,52 @@ class MediaPautaPanel extends StatelessWidget {
         const SizedBox(height: 6),
 
         Expanded(
-          child: isOverlaysTab
+          child: sideTab == DirectorSideTab.overlays
               ? const OverlayLayersPanel()
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 54,
-                      child: _MediaSectionBox(
-                        title: 'IMÁGENES',
-                        icon: Icons.photo_library_rounded,
-                        accentColor: const Color(0xFF3B82F6),
-                        addLabel: '+IMG',
-                        addIcon: Icons.add_photo_alternate_rounded,
-                        emptyHint: 'Toca +IMG para\nelegir varias fotos',
-                        cues: ctrl.imageCues,
-                        onAdd: ctrl.addImagesToPauta,
-                        isCueActive: ctrl.isCueActive,
-                        onTriggerCue: ctrl.triggerMediaCue,
-                        onCyclePlacement: ctrl.cycleCueImagePlacement,
-                        onRemoveCue: ctrl.removeMediaCue,
-                      ),
+              : sideTab == DirectorSideTab.rotulo
+                  ? const LowerThirdPanel()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 54,
+                          child: _MediaSectionBox(
+                            title: 'IMÁGENES',
+                            icon: Icons.photo_library_rounded,
+                            accentColor: const Color(0xFF3B82F6),
+                            addLabel: '+IMG',
+                            addIcon: Icons.add_photo_alternate_rounded,
+                            emptyHint: 'Toca +IMG para\nelegir varias fotos',
+                            cues: ctrl.imageCues,
+                            onAdd: ctrl.addImagesToPauta,
+                            isCueActive: ctrl.isCueActive,
+                            onTriggerCue: ctrl.triggerMediaCue,
+                            onCyclePlacement: ctrl.cycleCueImagePlacement,
+                            onRemoveCue: ctrl.removeMediaCue,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Expanded(
+                          flex: 46,
+                          child: _MediaSectionBox(
+                            title: 'VIDEOS',
+                            icon: Icons.video_library_rounded,
+                            accentColor: const Color(0xFFA855F7),
+                            addLabel: '+VID',
+                            addIcon: Icons.video_call_rounded,
+                            emptyHint: 'Toca +VID para\nagregar videos',
+                            cues: ctrl.videoCues,
+                            onAdd: ctrl.addVideoToPauta,
+                            isCueActive: ctrl.isCueActive,
+                            onTriggerCue: ctrl.triggerMediaCue,
+                            onRemoveCue: ctrl.removeMediaCue,
+                            footer: ctrl.isPlayingLocalVideo
+                                ? _VideoTransportBar(ctrl: ctrl)
+                                : null,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 7),
-                    Expanded(
-                      flex: 46,
-                      child: _MediaSectionBox(
-                        title: 'VIDEOS',
-                        icon: Icons.video_library_rounded,
-                        accentColor: const Color(0xFFA855F7),
-                        addLabel: '+VID',
-                        addIcon: Icons.video_call_rounded,
-                        emptyHint: 'Toca +VID para\nagregar videos',
-                        cues: ctrl.videoCues,
-                        onAdd: ctrl.addVideoToPauta,
-                        isCueActive: ctrl.isCueActive,
-                        onTriggerCue: ctrl.triggerMediaCue,
-                        onRemoveCue: ctrl.removeMediaCue,
-                        footer: ctrl.isPlayingLocalVideo
-                            ? _VideoTransportBar(ctrl: ctrl)
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
         ),
       ],
     );

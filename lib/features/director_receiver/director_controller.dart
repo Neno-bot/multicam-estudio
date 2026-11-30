@@ -24,7 +24,7 @@ import '../../services/signaling/director_signaling_server.dart';
 import '../../services/streaming/rtmp_stream_service.dart';
 import '../../services/webrtc/director_webrtc_service.dart';
 
-enum DirectorSideTab { pauta, overlays }
+enum DirectorSideTab { pauta, overlays, rotulo }
 
 class DirectorController extends ChangeNotifier {
   final LocalDiscoveryService _discovery = LocalDiscoveryService();
@@ -369,12 +369,28 @@ class DirectorController extends ChangeNotifier {
     _safeNotify();
   }
 
+  void openRotuloTab() {
+    if (_showPautaPanel && _sideTab == DirectorSideTab.rotulo) {
+      _showPautaPanel = false;
+    } else {
+      _sideTab = DirectorSideTab.rotulo;
+      _showPautaPanel = true;
+    }
+    _safeNotify();
+  }
+
+  /// Congela el último cuadro limpio en salida RTMP/MP4 mientras se abre teclado, diálogo o Galería
+  void setBroadcastFreeze(bool frozen) {
+    _rtmpService.setFreezeFrame(frozen);
+  }
+
   // ---- v1.5: CAPAS / OVERLAYS INDEPENDIENTES (DOWNSTREAM KEYER) ----
   // Activar/desactivar/cambiar aquí NUNCA detiene cámaras, pauta ni audio en vivo.
 
   /// Sube plantillas / cintillos transparentes (PNG / GIF / WebP) usando el selector nativo de galería
   /// (100% compatible con Samsung Galaxy Tab S10 FE / One UI 7 sin bloqueos ni compresión).
   Future<void> addOverlayTemplates() async {
+    setBroadcastFreeze(true);
     try {
       final pickedList = await _imagePicker.pickMultiImage();
       if (pickedList.isEmpty || _isDisposed) return;
@@ -389,12 +405,16 @@ class DirectorController extends ChangeNotifier {
     } catch (e) {
       _lastError = 'No se pudo cargar la plantilla overlay: $e';
       _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
     }
   }
 
   /// Selector alternativo desde Mis Archivos / Descargas (PNG / GIF / WebP / WebM)
   /// usando FileType.any (*/*) para evitar bloqueos de filtro MIME en Samsung One UI 7.
   Future<void> addOverlayFiles() async {
+    setBroadcastFreeze(true);
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.any,
@@ -427,6 +447,9 @@ class DirectorController extends ChangeNotifier {
     } catch (e) {
       _lastError = 'No se pudo cargar el archivo overlay: $e';
       _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
     }
   }
 
@@ -462,7 +485,10 @@ class DirectorController extends ChangeNotifier {
         try {
           var vc = _overlayVideoControllers[overlayId];
           if (vc == null) {
-            vc = VideoPlayerController.file(File(item.filePath));
+            vc = VideoPlayerController.file(
+              File(item.filePath),
+              videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+            );
             await vc.initialize();
             if (_isDisposed) {
               await vc.dispose();
@@ -527,6 +553,7 @@ class DirectorController extends ChangeNotifier {
 
   /// Elige el logo PNG de Marca de Agua desde la Galería nativa (conserva transparencia alfa)
   Future<void> pickWatermarkImage() async {
+    setBroadcastFreeze(true);
     try {
       final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
       if (picked == null || _isDisposed) return;
@@ -541,11 +568,15 @@ class DirectorController extends ChangeNotifier {
     } catch (e) {
       _lastError = 'No se pudo cargar la marca de agua: $e';
       _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
     }
   }
 
   /// Respaldo para cargar la Marca de Agua desde Descargas / Mis Archivos (sin bloqueo MIME)
   Future<void> pickWatermarkFromFile() async {
+    setBroadcastFreeze(true);
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.any,
@@ -566,6 +597,9 @@ class DirectorController extends ChangeNotifier {
     } catch (e) {
       _lastError = 'No se pudo cargar la marca de agua: $e';
       _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
     }
   }
 
@@ -604,6 +638,7 @@ class DirectorController extends ChangeNotifier {
 
   /// Permite seleccionar varias imágenes a la vez (ej: 4 placas) y dejarlas pautadas
   Future<void> addImagesToPauta() async {
+    setBroadcastFreeze(true);
     try {
       final pickedList = await _imagePicker.pickMultiImage();
       if (pickedList.isEmpty || _isDisposed) return;
@@ -625,11 +660,15 @@ class DirectorController extends ChangeNotifier {
     } catch (e) {
       _lastError = 'No se pudieron agregar imágenes: $e';
       _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
     }
   }
 
   /// Añade un video local MP4 a la pauta (listo para lanzar en 1 toque)
   Future<void> addVideoToPauta() async {
+    setBroadcastFreeze(true);
     try {
       final picked = await _imagePicker.pickVideo(source: ImageSource.gallery);
       if (picked == null || _isDisposed) return;
@@ -648,6 +687,9 @@ class DirectorController extends ChangeNotifier {
     } catch (e) {
       _lastError = 'No se pudo agregar el video: $e';
       _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
     }
   }
 
@@ -792,7 +834,10 @@ class DirectorController extends ChangeNotifier {
     try {
       if (_loadedVideoPath != path || _localVideoController == null) {
         await _disposeLocalVideo();
-        final controller = VideoPlayerController.file(File(path));
+        final controller = VideoPlayerController.file(
+          File(path),
+          videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+        );
         await controller.initialize();
         if (_isDisposed) {
           await controller.dispose();

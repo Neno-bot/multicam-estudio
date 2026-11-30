@@ -1,26 +1,95 @@
 package com.multicam.studio.multicam_studio
 
 import android.content.Context
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.library.generic.GenericStream
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Enrutador de audio dedicado para la Tablet/Teléfono Director (ej. Samsung Galaxy Tab S10 FE):
- * - Evita que WebRTC cambie AudioManager a MODE_IN_COMMUNICATION (modo llamada VoIP)
- *   que silencia o bloquea consolas e interfaces de audio externas conectadas por USB-C.
- * - Detecta y fija automáticamente la Consola USB-C / Micrófono externo como entrada preferida
- *   para tanto la Transmisión En Vivo (YouTube/Facebook) como la Grabación a Galería (MP4).
+ * - Fuerza AudioManager a MODE_NORMAL para evitar bloqueos de WebRTC.
+ * - Detecta y fija automáticamente la Consola USB-C / Micrófono externo como entrada preferida.
+ * - Mantiene un AudioDeviceCallback activo en vivo para re-enlazar el audio automáticamente
+ *   si abres Galería, agregas imágenes/videos o conectas la consola USB en medio del directo.
  */
 object DirectorAudioRouter {
 
+    private val activeMicSources = CopyOnWriteArrayList<MicrophoneSource>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var deviceCallback: AudioDeviceCallback? = null
+    private var monitoringContext: Context? = null
+
+    fun registerActiveMic(context: Context, mic: MicrophoneSource) {
+        if (!activeMicSources.contains(mic)) {
+            activeMicSources.add(mic)
+        }
+        startDeviceMonitoring(context.applicationContext)
+    }
+
+    fun unregisterActiveMic(mic: MicrophoneSource) {
+        activeMicSources.remove(mic)
+        if (activeMicSources.isEmpty()) {
+            stopDeviceMonitoring()
+        }
+    }
+
+    private fun startDeviceMonitoring(appContext: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || deviceCallback != null) return
+        try {
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val cb = object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                    rebindActiveAudioInputs(appContext)
+                }
+
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                    rebindActiveAudioInputs(appContext)
+                }
+            }
+            am.registerAudioDeviceCallback(cb, mainHandler)
+            deviceCallback = cb
+            monitoringContext = appContext
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopDeviceMonitoring() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val am = monitoringContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            deviceCallback?.let { am?.unregisterAudioDeviceCallback(it) }
+        } catch (_: Exception) {
+        }
+        deviceCallback = null
+        monitoringContext = null
+    }
+
     /**
-     * Restaura AudioManager a MODE_NORMAL para que las consolas USB-C y micrófonos externos
-     * funcionen siempre en modo multimedia/grabación y nunca sean bloqueados por WebRTC.
+     * Re-aplica MODE_NORMAL y re-enlaza el dispositivo preferido (Consola USB-C)
+     * sobre cualquier transmisión o grabación en curso sin cortarla.
      */
+    fun rebindActiveAudioInputs(context: Context) {
+        forceNormalAudioMode(context)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val preferred = findPreferredInputDevice(context)
+        for (mic in activeMicSources) {
+            try {
+                mic.setPreferredDevice(preferred)
+                if (mic.isMuted()) {
+                    mic.unMute()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun forceNormalAudioMode(context: Context) {
         try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
@@ -37,10 +106,6 @@ object DirectorAudioRouter {
         }
     }
 
-    /**
-     * Busca la mejor entrada de audio disponible en el dispositivo principal (Director),
-     * priorizando siempre consolas / interfaces USB-C y entradas de línea sobre el micrófono interno.
-     */
     fun findPreferredInputDevice(context: Context): AudioDeviceInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
@@ -78,7 +143,7 @@ object DirectorAudioRouter {
     }
 
     fun getAudioInputInfo(context: Context): Map<String, Any> {
-        forceNormalAudioMode(context)
+        rebindActiveAudioInputs(context)
         val device = findPreferredInputDevice(context)
         val isExternal = isExternalConsoleDevice(device)
         val productName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -97,15 +162,10 @@ object DirectorAudioRouter {
         )
     }
 
-    /**
-     * Crea un MicrophoneSource configurado con AudioSource.MIC (sin procesamiento VoIP)
-     * y enlazado directamente a la Consola USB-C / Micrófono externo del Director.
-     */
     fun createConfiguredMicrophoneSource(context: Context): MicrophoneSource {
         forceNormalAudioMode(context)
         val preferred = findPreferredInputDevice(context)
         val sourceType = if (isExternalConsoleDevice(preferred)) {
-            // Para consolas USB-C e interfaces: MIC evita el filtro de llamada y respeta setPreferredDevice
             MediaRecorder.AudioSource.MIC
         } else {
             MediaRecorder.AudioSource.CAMCORDER
@@ -120,10 +180,6 @@ object DirectorAudioRouter {
         return mic
     }
 
-    /**
-     * Prepara el audio del GenericStream probando primero 48 kHz estéreo (estándar nativo de consolas USB-C)
-     * y cayendo automáticamente a 44.1 kHz estéreo o mono si la interfaz es de 1 canal.
-     */
     fun prepareStreamAudio(stream: GenericStream, context: Context): Boolean {
         forceNormalAudioMode(context)
         val attempts = listOf(

@@ -30,6 +30,15 @@ class RtmpStreamService {
     return _events!;
   }
 
+  /// Congela el último cuadro limpio mientras se abre el teclado, un diálogo o la Galería en vivo
+  Future<void> setFreezeFrame(bool frozen) async {
+    try {
+      await _methodChannel.invokeMethod<bool>('setFreezeFrame', {
+        'frozen': frozen,
+      });
+    } catch (_) {}
+  }
+
   /// Fuerza AudioManager a MODE_NORMAL (evita que WebRTC bloquee la consola USB-C)
   /// y devuelve la descripción del dispositivo de entrada detectado en el Director.
   Future<Map<String, dynamic>> refreshDirectorAudioRouting() async {

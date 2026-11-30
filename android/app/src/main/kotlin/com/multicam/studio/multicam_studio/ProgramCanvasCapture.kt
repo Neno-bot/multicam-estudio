@@ -22,10 +22,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Captura EXCLUSIVAMENTE el rectángulo del Monitor EN VIVO (cuadro rojo)
  * desde FlutterTextureView / Activity.window sin usar MediaProjection.
  *
- * - Cero aviso "Compartir pantalla / una app".
- * - Cero notificaciones de WhatsApp, mensajes, barra de estado ni botones del Director.
- * - Escribe cuadros RGBA vía lockCanvas(null) en la SurfaceTexture de RootEncoder (OpenGL ES)
- *   para máxima compatibilidad en Samsung Exynos, Snapdragon y MediaTek.
+ * v1.9.0: Incluye congelación automática de cuadro limpio (Freeze-Frame Guard):
+ * Cuando abres el teclado, un diálogo o la Galería en pleno directo, la salida
+ * mantiene el último cuadro limpio al aire (sin mostrar teclado, diálogos ni galería
+ * y sin cortar el audio ni la transmisión).
  */
 object ProgramCanvasCapture {
 
@@ -44,6 +44,12 @@ object ProgramCanvasCapture {
     @Volatile
     private var cropBottom: Int = 0
 
+    @Volatile
+    private var uiFrozen: Boolean = false
+
+    @Volatile
+    private var activityPaused: Boolean = false
+
     fun attachActivity(activity: Activity) {
         activityRef = WeakReference(activity)
     }
@@ -53,6 +59,16 @@ object ProgramCanvasCapture {
             activityRef = null
         }
     }
+
+    fun setUiFrozen(frozen: Boolean) {
+        uiFrozen = frozen
+    }
+
+    fun setActivityPaused(paused: Boolean) {
+        activityPaused = paused
+    }
+
+    fun isCaptureFrozen(): Boolean = uiFrozen || activityPaused
 
     fun updateCropRect(left: Int, top: Int, right: Int, bottom: Int) {
         cropLeft = left
@@ -113,6 +129,7 @@ object ProgramCanvasCapture {
         private var workerHandler: Handler? = null
         private val mainHandler = Handler(Looper.getMainLooper())
         private var copyBitmap: Bitmap? = null
+        private var hasValidFrame: Boolean = false
         private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         private val destRect = Rect(0, 0, outWidth, outHeight)
         private val frameIntervalMs = (1000L / fps.coerceIn(10, 30)).coerceAtLeast(41L)
@@ -138,6 +155,7 @@ object ProgramCanvasCapture {
 
         fun stop() {
             running.set(false)
+            hasValidFrame = false
             workerHandler?.removeCallbacksAndMessages(null)
             workerThread?.quitSafely()
             workerThread = null
@@ -153,11 +171,32 @@ object ProgramCanvasCapture {
             if (!running.get() || !targetSurface.isValid) return
             if (!inFlight.compareAndSet(false, true)) return
 
+            // Si el usuario abrió el teclado, un diálogo o la Galería en vivo,
+            // mantenemos el último cuadro limpio sin mostrar nada de su interfaz privada.
+            if (isCaptureFrozen()) {
+                try {
+                    val lastBmp = copyBitmap
+                    if (hasValidFrame && lastBmp != null && !lastBmp.isRecycled) {
+                        drawBitmapToSurface(lastBmp, null)
+                    }
+                } finally {
+                    inFlight.set(false)
+                }
+                return
+            }
+
             val activity = getActivity()
             val window = activity?.window
             val handler = workerHandler
             if (activity == null || activity.isFinishing || activity.isDestroyed || window == null || handler == null) {
-                inFlight.set(false)
+                try {
+                    val lastBmp = copyBitmap
+                    if (hasValidFrame && lastBmp != null && !lastBmp.isRecycled) {
+                        drawBitmapToSurface(lastBmp, null)
+                    }
+                } finally {
+                    inFlight.set(false)
+                }
                 return
             }
 
@@ -168,8 +207,6 @@ object ProgramCanvasCapture {
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                // La GPU escala automáticamente srcRect -> copyBitmap (máx outWidth x outHeight),
-                // evitando leer bitmaps gigantes 2.3K/4K en Tablets como Tab S10 FE y eliminando trabas.
                 val targetW = rect.width().coerceAtMost(outWidth.coerceAtMost(1280)).coerceAtLeast(16)
                 val targetH = rect.height().coerceAtMost(outHeight.coerceAtMost(720)).coerceAtLeast(16)
                 val bmp = ensureBitmap(targetW, targetH)
@@ -180,9 +217,16 @@ object ProgramCanvasCapture {
                         bmp,
                         { copyResult ->
                             try {
-                                if (copyResult == PixelCopy.SUCCESS && running.get() && targetSurface.isValid) {
+                                if (copyResult == PixelCopy.SUCCESS &&
+                                    running.get() &&
+                                    targetSurface.isValid &&
+                                    !isCaptureFrozen()
+                                ) {
+                                    hasValidFrame = true
                                     drawBitmapToSurface(bmp, null)
-                                } else if (running.get() && targetSurface.isValid) {
+                                } else if (hasValidFrame && running.get() && targetSurface.isValid) {
+                                    drawBitmapToSurface(bmp, null)
+                                } else if (running.get() && targetSurface.isValid && !isCaptureFrozen()) {
                                     captureFromTextureViewFallback(activity, rect)
                                 }
                             } finally {
@@ -202,7 +246,7 @@ object ProgramCanvasCapture {
 
         private fun captureFromTextureViewFallback(activity: Activity, windowRect: Rect) {
             mainHandler.post {
-                if (!running.get() || !targetSurface.isValid) return@post
+                if (!running.get() || !targetSurface.isValid || isCaptureFrozen()) return@post
                 try {
                     val tv = findTextureView(activity.window?.decorView) ?: return@post
                     val fullBmp = tv.bitmap ?: return@post
@@ -239,15 +283,12 @@ object ProgramCanvasCapture {
                 current?.recycle()
             } catch (_: Exception) {
             }
+            hasValidFrame = false
             val created = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             copyBitmap = created
             return created
         }
 
-        /**
-         * Usa lockCanvas(null) (software BufferQueue RGBA) directamente sobre Surface(surfaceTexture),
-         * lo cual dispara onFrameAvailable() en el pipeline OpenGL ES de RootEncoder sin generar cuadros negros.
-         */
         private fun drawBitmapToSurface(src: Bitmap, srcRect: Rect?) {
             if (!targetSurface.isValid || src.isRecycled) return
             var canvas: Canvas? = null
