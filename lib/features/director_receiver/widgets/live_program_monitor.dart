@@ -25,8 +25,13 @@ typedef CaptureRectCallback = void Function(
 ///   sin bordes negros, sin botones del Director y sin notificaciones del teléfono).
 class LiveProgramMonitor extends StatefulWidget {
   final RTCVideoRenderer programRenderer;
+  final RTCVideoRenderer? secondaryRenderer;
   final CameraNode? activeCamera;
+  final CameraNode? secondaryCamera;
+  final ProgramLayoutMode programLayout;
+  final PipCorner pipCorner;
   final bool isFadingTransition;
+  final bool isStingerTransition;
   final OverlayConfig overlayConfig;
   final ImageOverlayConfig imageOverlay;
   final List<OverlayLayerItem> overlayLayers;
@@ -42,6 +47,7 @@ class LiveProgramMonitor extends StatefulWidget {
   final bool showTelemetry;
   final bool fillFrame;
   final VoidCallback? onToggleFillFrame;
+  final VoidCallback? onCyclePipCorner;
   final ValueChanged<double>? onActiveCameraZoomDelta;
   final CaptureRectCallback? onCaptureRectChanged;
   final bool cleanMode;
@@ -60,11 +66,17 @@ class LiveProgramMonitor extends StatefulWidget {
     required this.isRtmpLive,
     required this.rtmpBitrateKbps,
     required this.showTelemetry,
+    this.secondaryRenderer,
+    this.secondaryCamera,
+    this.programLayout = ProgramLayoutMode.single,
+    this.pipCorner = PipCorner.bottomRight,
+    this.isStingerTransition = false,
     this.overlayLayers = const [],
     this.overlayVideoControllerFor,
     this.watermarkConfig = const WatermarkConfig(),
     this.fillFrame = true,
     this.onToggleFillFrame,
+    this.onCyclePipCorner,
     this.onActiveCameraZoomDelta,
     this.onCaptureRectChanged,
     this.cleanMode = false,
@@ -151,6 +163,9 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
 
     final hasCameraFeed =
         widget.activeCamera != null && widget.activeCamera!.stream != null;
+    final hasSecondaryCameraFeed = widget.secondaryRenderer != null &&
+        widget.secondaryCamera != null &&
+        widget.secondaryCamera!.stream != null;
     final hasVideoFeed = widget.isPlayingLocalVideo &&
         widget.localVideoController != null &&
         widget.localVideoController!.value.isInitialized;
@@ -160,8 +175,24 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
     final hasCornerLogo = widget.imageOverlay.isVisible &&
         widget.imageOverlay.hasImage &&
         widget.imageOverlay.placement != ImageOverlayPlacement.fullscreenSlide;
-    final hasAnyLiveFeed = hasCameraFeed || hasVideoFeed || hasFullscreenImage;
+    final hasFullscreenMedia = hasFullscreenImage || hasVideoFeed;
+    final hasAnyLiveFeed =
+        hasCameraFeed || hasSecondaryCameraFeed || hasVideoFeed || hasFullscreenImage;
     final stats = widget.activeCamera?.stats;
+
+    // Determinar qué va en la ventanita PiP (si el modo PiP está activo):
+    // - Si hay diapositiva o video en grande -> la cámara del predicador va en la esquina PiP.
+    // - Si no hay media -> la cámara secundaria (CAM B) va en la esquina PiP.
+    final RTCVideoRenderer? pipRenderer =
+        widget.programLayout == ProgramLayoutMode.pipCorner
+            ? (hasFullscreenMedia
+                ? (hasCameraFeed ? widget.programRenderer : null)
+                : (hasSecondaryCameraFeed ? widget.secondaryRenderer : null))
+            : null;
+    final bool useSplitDual =
+        widget.programLayout == ProgramLayoutMode.splitDual &&
+            ((hasFullscreenMedia && hasCameraFeed) ||
+                (!hasFullscreenMedia && hasCameraFeed && hasSecondaryCameraFeed));
 
     final pureCanvas = Container(
       width: double.infinity,
@@ -194,57 +225,143 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
             final ltPadV = (cw * 0.013).clamp(3.5, 7.5);
             final ltMargin = (cw * 0.028).clamp(6.0, 15.0);
             final ltBarW = (cw * 0.008).clamp(2.5, 4.5);
+            final pipW = (cw * 0.27).clamp(76.0, 250.0);
+            final pipMargin = (cw * 0.026).clamp(6.0, 16.0);
+
+            Widget buildFullscreenImageWidget() => Container(
+                  color: Colors.black,
+                  alignment: Alignment.center,
+                  child: Image.file(
+                    File(widget.imageOverlay.filePath!),
+                    width: double.infinity,
+                    height: double.infinity,
+                    cacheWidth: 1280,
+                    filterQuality: FilterQuality.medium,
+                    gaplessPlayback: true,
+                    fit: widget.fillFrame ? BoxFit.cover : BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                );
 
             return Stack(
               fit: StackFit.expand,
               children: [
-                // === NIVEL 1 (BASE): Cámara activa o Video/Placa a cuadro completo ===
-                if (hasVideoFeed)
-                  _buildVideoLayer(widget.localVideoController!)
-                else if (hasCameraFeed)
-                  RTCVideoView(
-                    widget.programRenderer,
-                    objectFit: widget.fillFrame
-                        ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
-                        : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
-                  )
-                else if (!hasFullscreenImage)
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                // === NIVEL 1 (BASE): Normal | Pantalla Dividida (2 CAM / Media+CAM) | Base de PiP ===
+                if (useSplitDual)
+                  Row(
                     children: [
-                      Icon(
-                        Icons.live_tv_rounded,
-                        size: 46,
-                        color: Colors.grey.shade700,
+                      Expanded(
+                        flex: hasFullscreenMedia ? 58 : 50,
+                        child: hasFullscreenImage
+                            ? buildFullscreenImageWidget()
+                            : hasVideoFeed
+                                ? _buildVideoLayer(widget.localVideoController!)
+                                : RTCVideoView(
+                                    widget.programRenderer,
+                                    objectFit: RTCVideoViewObjectFit
+                                        .RTCVideoViewObjectFitCover,
+                                  ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'ESPERANDO SEÑAL DE CÁMARAS EN LA RED WI-FI',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.grey.shade500,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.9,
+                      Container(
+                        width: 2.0,
+                        color: Colors.white.withAlpha(110),
+                      ),
+                      Expanded(
+                        flex: hasFullscreenMedia ? 42 : 50,
+                        child: RTCVideoView(
+                          hasFullscreenMedia
+                              ? widget.programRenderer
+                              : widget.secondaryRenderer!,
+                          objectFit:
+                              RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                         ),
                       ),
                     ],
-                  ),
+                  )
+                else ...[
+                  if (hasVideoFeed)
+                    _buildVideoLayer(widget.localVideoController!)
+                  else if (hasCameraFeed)
+                    RTCVideoView(
+                      widget.programRenderer,
+                      objectFit: widget.fillFrame
+                          ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
+                          : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+                    )
+                  else if (!hasFullscreenImage)
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.live_tv_rounded,
+                          size: 46,
+                          color: Colors.grey.shade700,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'ESPERANDO SEÑAL DE CÁMARAS EN LA RED WI-FI',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.grey.shade500,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.9,
+                          ),
+                        ),
+                      ],
+                    ),
 
-                // Placa a pantalla completa de Pauta Media (Nivel Base) — cacheWidth: 1280 evita picos de RAM
-                if (hasFullscreenImage)
-                  Container(
-                    color: Colors.black,
-                    alignment: Alignment.center,
-                    child: Image.file(
-                      File(widget.imageOverlay.filePath!),
-                      width: double.infinity,
-                      height: double.infinity,
-                      cacheWidth: 1280,
-                      filterQuality: FilterQuality.medium,
-                      gaplessPlayback: true,
-                      fit: widget.fillFrame ? BoxFit.cover : BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  // Placa a pantalla completa de Pauta Media (Nivel Base) — cacheWidth: 1280 evita picos de RAM
+                  if (hasFullscreenImage) buildFullscreenImageWidget(),
+                ],
+
+                // === VENTANA PICTURE-IN-PICTURE (PiP) EN ESQUINA (16:9 CON BORDE LIMPIO) ===
+                if (pipRenderer != null)
+                  Positioned(
+                    top: (widget.pipCorner == PipCorner.topLeft ||
+                            widget.pipCorner == PipCorner.topRight)
+                        ? pipMargin
+                        : null,
+                    bottom: (widget.pipCorner == PipCorner.bottomLeft ||
+                            widget.pipCorner == PipCorner.bottomRight)
+                        ? pipMargin
+                        : null,
+                    left: (widget.pipCorner == PipCorner.topLeft ||
+                            widget.pipCorner == PipCorner.bottomLeft)
+                        ? pipMargin
+                        : null,
+                    right: (widget.pipCorner == PipCorner.topRight ||
+                            widget.pipCorner == PipCorner.bottomRight)
+                        ? pipMargin
+                        : null,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: pipW,
+                        decoration: BoxDecoration(
+                          color: Colors.black,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.white.withAlpha(200),
+                            width: 1.8,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withAlpha(180),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: AspectRatio(
+                          aspectRatio: 16 / 9,
+                          child: RTCVideoView(
+                            pipRenderer,
+                            objectFit: RTCVideoViewObjectFit
+                                .RTCVideoViewObjectFitCover,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
 
@@ -446,6 +563,96 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                       ),
                     ),
                   ),
+
+                // === TRANSICIÓN STINGER CON TU LOGO (BARRIDO DE TV) ===
+                IgnorePointer(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeInOutCubic,
+                    opacity: widget.isStingerTransition ? 1.0 : 0.0,
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color(0xFF070B14),
+                            Color(0xFF132038),
+                            Color(0xFF070B14),
+                          ],
+                        ),
+                      ),
+                      child: Center(
+                        child: AnimatedScale(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutBack,
+                          scale: widget.isStingerTransition ? 1.0 : 0.65,
+                          child: widget.watermarkConfig.hasImage
+                              ? Container(
+                                  constraints: BoxConstraints(
+                                    maxWidth: cw * 0.42,
+                                    maxHeight: cw * 0.26,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF3B82F6)
+                                            .withAlpha(85),
+                                        blurRadius: 28,
+                                        spreadRadius: 4,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Image.file(
+                                    File(widget.watermarkConfig.filePath!),
+                                    cacheWidth: 512,
+                                    fit: BoxFit.contain,
+                                    gaplessPlayback: true,
+                                    errorBuilder: (_, __, ___) =>
+                                        const SizedBox.shrink(),
+                                  ),
+                                )
+                              : Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withAlpha(18),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFF3B82F6)
+                                          .withAlpha(180),
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.live_tv_rounded,
+                                        color: Color(0xFF60A5FA),
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        'EN VIVO',
+                                        style: TextStyle(
+                                          fontSize: (cw * 0.042)
+                                              .clamp(12.0, 24.0),
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 2.0,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             );
           },
@@ -622,6 +829,33 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+              ],
+              if (widget.programLayout == ProgramLayoutMode.pipCorner &&
+                  widget.onCyclePipCorner != null) ...[
+                InkWell(
+                  onTap: widget.onCyclePipCorner,
+                  borderRadius: BorderRadius.circular(4),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 5),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF06B6D4).withAlpha(42),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: const Color(0xFF06B6D4).withAlpha(150),
+                      ),
+                    ),
+                    child: Text(
+                      'PiP: ${widget.pipCorner.label}',
+                      style: const TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF67E8F9),
+                      ),
+                    ),
                   ),
                 ),
               ],

@@ -2,7 +2,7 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = 'NenoCam Studio';
-  static const String appVersion = '2.0.0';
+  static const String appVersion = '2.1.0';
   static const String githubRepo = 'Neno-bot/multicam-estudio';
 
   static const String latestReleaseApiUrl =

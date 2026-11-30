@@ -8,12 +8,14 @@ class CameraSlotTile extends StatelessWidget {
   final int slotIndex;
   final CameraNode? camera;
   final bool isLive;
+  final bool isSecondary;
   final bool isPreview;
   final bool isAudioActive;
   final bool showTelemetry;
   final VoidCallback? onTap;
   final VoidCallback? onAddCameraTap;
   final VoidCallback? onToggleMute;
+  final VoidCallback? onSetSecondary;
   final VoidCallback? onRemoteSwitchCamera;
   final VoidCallback? onRemoteToggleTorch;
   final ValueChanged<VideoQualityProfile>? onRemoteSelectQuality;
@@ -27,9 +29,11 @@ class CameraSlotTile extends StatelessWidget {
     required this.isPreview,
     required this.isAudioActive,
     required this.showTelemetry,
+    this.isSecondary = false,
     this.onTap,
     this.onAddCameraTap,
     this.onToggleMute,
+    this.onSetSecondary,
     this.onRemoteSwitchCamera,
     this.onRemoteToggleTorch,
     this.onRemoteSelectQuality,
@@ -42,11 +46,13 @@ class CameraSlotTile extends StatelessWidget {
 
     final borderColor = isLive
         ? const Color(0xFFEF4444)
-        : isPreview
-            ? const Color(0xFF22C55E)
-            : isConnected
-                ? Colors.white24
-                : Colors.white10;
+        : isSecondary
+            ? const Color(0xFF06B6D4)
+            : isPreview
+                ? const Color(0xFF22C55E)
+                : isConnected
+                    ? Colors.white24
+                    : Colors.white10;
 
     return GestureDetector(
       onTap: isConnected ? onTap : (camera == null ? onAddCameraTap : null),
@@ -57,7 +63,7 @@ class CameraSlotTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: borderColor,
-            width: (isLive || isPreview) ? 3 : 1,
+            width: (isLive || isSecondary || isPreview) ? 3 : 1,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -260,6 +266,38 @@ class CameraSlotTile extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 3),
+                        if (onSetSecondary != null && !isLive) ...[
+                          Tooltip(
+                            message: 'Usar como CAM B en PiP / 2 CAM',
+                            child: Material(
+                              color: isSecondary
+                                  ? const Color(0xFF06B6D4)
+                                  : Colors.black.withAlpha(165),
+                              borderRadius: BorderRadius.circular(5),
+                              child: InkWell(
+                                onTap: onSetSecondary,
+                                borderRadius: BorderRadius.circular(5),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 3,
+                                  ),
+                                  child: Text(
+                                    'B',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: isSecondary
+                                          ? Colors.black
+                                          : const Color(0xFF67E8F9),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                        ],
                         _MiniControlButton(
                           icon: Icons.cameraswitch_rounded,
                           color: Colors.white,
@@ -321,6 +359,25 @@ class CameraSlotTile extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 9,
                             fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                    else if (isSecondary)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF06B6D4),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'CAM B',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.black,
                           ),
                         ),
                       )

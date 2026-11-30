@@ -166,6 +166,23 @@ void main() {
       expect(wm.hasImage, true);
       expect(wm.corner, WatermarkCorner.topRight);
       expect(wm.copyWith(clearFile: true).hasImage, false);
+
+      // Serialización permanente de Capas + Marca de Agua
+      final restoredItem = OverlayLayerItem.fromJson(live.toJson());
+      expect(restoredItem.id, 'ov-1');
+      expect(restoredItem.name, 'Cintillo Alerta');
+      expect(restoredItem.opacity, 0.85);
+      expect(restoredItem.isActive, false);
+
+      final restoredWm = WatermarkConfig.fromJson(wm.toJson());
+      expect(restoredWm.filePath, '/tmp/logo.png');
+      expect(restoredWm.isVisible, true);
+      expect(restoredWm.corner, WatermarkCorner.topRight);
+
+      // Modos de plano multicámara y Stinger
+      expect(ProgramLayoutMode.pipCorner.label, 'PiP');
+      expect(ProgramLayoutMode.splitDual.label, '2 CAM');
+      expect(TransitionMode.stinger.label, 'LOGO');
     });
   });
 }

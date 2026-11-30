@@ -223,8 +223,13 @@ class _DirectorViewState extends State<_DirectorView> {
 
     final programMonitor = LiveProgramMonitor(
       programRenderer: ctrl.programRenderer,
+      secondaryRenderer: ctrl.secondaryRenderer,
       activeCamera: ctrl.activeLiveCamera,
+      secondaryCamera: ctrl.secondaryCamera,
+      programLayout: ctrl.programLayout,
+      pipCorner: ctrl.pipCorner,
       isFadingTransition: ctrl.isFadingTransition,
+      isStingerTransition: ctrl.isStingerTransition,
       overlayConfig: ctrl.overlayConfig,
       imageOverlay: ctrl.imageOverlay,
       overlayLayers: ctrl.overlayLayers,
@@ -239,6 +244,7 @@ class _DirectorViewState extends State<_DirectorView> {
       showTelemetry: ctrl.showTelemetry,
       fillFrame: ctrl.fillProgramFrame,
       onToggleFillFrame: ctrl.toggleFillProgramFrame,
+      onCyclePipCorner: ctrl.cyclePipCorner,
       onActiveCameraZoomDelta: ctrl.activeLiveCameraId != null
           ? (delta) => ctrl.remoteStepZoom(ctrl.activeLiveCameraId!, delta)
           : null,
@@ -473,11 +479,27 @@ class _DirectorViewState extends State<_DirectorView> {
                             ),
                             const SizedBox(width: 7),
                             _ActionChip(
-                              icon: Icons.auto_awesome_motion_rounded,
-                              label: ctrl.transitionMode == TransitionMode.cut
-                                  ? 'CUT'
-                                  : 'FADE',
+                              icon: ctrl.programLayout == ProgramLayoutMode.single
+                                  ? Icons.crop_landscape_rounded
+                                  : ctrl.programLayout ==
+                                          ProgramLayoutMode.pipCorner
+                                      ? Icons.picture_in_picture_alt_rounded
+                                      : Icons.splitscreen_rounded,
+                              label: 'PLANO: ${ctrl.programLayout.label}',
+                              color: const Color(0xFF06B6D4),
+                              highlighted:
+                                  ctrl.programLayout != ProgramLayoutMode.single,
+                              onTap: ctrl.cycleProgramLayout,
+                            ),
+                            const SizedBox(width: 7),
+                            _ActionChip(
+                              icon: ctrl.transitionMode == TransitionMode.stinger
+                                  ? Icons.auto_awesome_rounded
+                                  : Icons.auto_awesome_motion_rounded,
+                              label: ctrl.transitionMode.label,
                               color: const Color(0xFFA855F7),
+                              highlighted:
+                                  ctrl.transitionMode == TransitionMode.stinger,
                               onTap: ctrl.toggleTransitionMode,
                             ),
                             const SizedBox(width: 7),
@@ -621,6 +643,11 @@ class _DirectorViewState extends State<_DirectorView> {
                                   final isLive = cam != null &&
                                       !ctrl.isPlayingLocalVideo &&
                                       cam.id == ctrl.activeLiveCameraId;
+                                  final isSecondary = cam != null &&
+                                      ctrl.programLayout !=
+                                          ProgramLayoutMode.single &&
+                                      !isLive &&
+                                      cam.id == ctrl.secondaryCameraId;
                                   final isPreview = ctrl.studioMode &&
                                       cam != null &&
                                       !isLive &&
@@ -641,6 +668,7 @@ class _DirectorViewState extends State<_DirectorView> {
                                         slotIndex: index,
                                         camera: cam,
                                         isLive: isLive,
+                                        isSecondary: isSecondary,
                                         isPreview: isPreview,
                                         isAudioActive: cam != null &&
                                             ctrl.isCameraAudioActive(cam),
@@ -653,6 +681,10 @@ class _DirectorViewState extends State<_DirectorView> {
                                         onToggleMute: cam != null
                                             ? () =>
                                                 ctrl.toggleCameraMute(cam.id)
+                                            : null,
+                                        onSetSecondary: cam != null
+                                            ? () => ctrl
+                                                .selectSecondaryCamera(cam.id)
                                             : null,
                                         onRemoteSwitchCamera: cam != null
                                             ? () => ctrl
@@ -735,7 +767,9 @@ class _TakeControlColumn extends StatelessWidget {
                 const Icon(Icons.swap_horiz_rounded, size: 20),
                 const SizedBox(height: 2),
                 Text(
-                  transitionMode == TransitionMode.cut ? 'TAKE' : 'FADE',
+                  transitionMode == TransitionMode.cut
+                      ? 'TAKE'
+                      : transitionMode.label,
                   style: const TextStyle(
                     fontWeight: FontWeight.w900,
                     fontSize: 12,
@@ -754,7 +788,7 @@ class _TakeControlColumn extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
             ),
             child: Text(
-              transitionMode == TransitionMode.cut ? 'CUT' : 'FADE',
+              transitionMode.label,
               style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
             ),
           ),

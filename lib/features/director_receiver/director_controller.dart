@@ -22,6 +22,7 @@ import '../../services/recording/gallery_recorder_service.dart';
 import '../../services/recording/program_recorder_service.dart';
 import '../../services/signaling/director_signaling_server.dart';
 import '../../services/storage/lower_third_preset_store.dart';
+import '../../services/storage/overlay_layers_store.dart';
 import '../../services/streaming/rtmp_stream_service.dart';
 import '../../services/webrtc/director_webrtc_service.dart';
 
@@ -35,11 +36,15 @@ class DirectorController extends ChangeNotifier {
   final GalleryRecorderService _galleryRecorder = GalleryRecorderService();
   final RtmpStreamService _rtmpService = RtmpStreamService();
   final LowerThirdPresetStore _presetStore = LowerThirdPresetStore();
+  final OverlayLayersStore _overlayStore = OverlayLayersStore();
   final ImagePicker _imagePicker = ImagePicker();
   final Uuid _uuid = const Uuid();
 
   /// Renderer exclusivo del Monitor Principal EN VIVO (PGM)
   final RTCVideoRenderer programRenderer = RTCVideoRenderer();
+
+  /// Renderer secundario para planos PiP y Pantalla Dividida (2 Cámaras a la vez)
+  final RTCVideoRenderer secondaryRenderer = RTCVideoRenderer();
 
   /// Renderer exclusivo del Monitor PREVIO (PVW) en Modo Estudio
   final RTCVideoRenderer previewRenderer = RTCVideoRenderer();
@@ -51,6 +56,7 @@ class DirectorController extends ChangeNotifier {
   );
 
   String? _activeLiveCameraId;
+  String? _secondaryCameraId;
   String? _previewCameraId;
   String _localIp = '...';
   bool _isRunning = false;
@@ -62,6 +68,9 @@ class DirectorController extends ChangeNotifier {
   bool _hasExternalAudioConsole = false;
   TransitionMode _transitionMode = TransitionMode.fade;
   bool _isFadingTransition = false;
+  bool _isStingerTransition = false;
+  ProgramLayoutMode _programLayout = ProgramLayoutMode.single;
+  PipCorner _pipCorner = PipCorner.bottomRight;
   OverlayConfig _overlayConfig = const OverlayConfig();
   List<LowerThirdPreset> _lowerThirdPresets =
       LowerThirdPresetStore.defaultPresets();
@@ -112,12 +121,17 @@ class DirectorController extends ChangeNotifier {
   String? _lastError;
 
   String? get activeLiveCameraId => _activeLiveCameraId;
+  String? get secondaryCameraId => _secondaryCameraId;
   String? get previewCameraId => _previewCameraId;
   String get localIp => _localIp;
   bool get isRunning => _isRunning;
   AudioMixMode get audioMixMode => _audioMixMode;
   TransitionMode get transitionMode => _transitionMode;
   bool get isFadingTransition => _isFadingTransition;
+  bool get isStingerTransition => _isStingerTransition;
+  ProgramLayoutMode get programLayout => _programLayout;
+  PipCorner get pipCorner => _pipCorner;
+  CameraNode? get secondaryCamera => _findNodeById(_secondaryCameraId);
   OverlayConfig get overlayConfig => _overlayConfig;
   List<LowerThirdPreset> get lowerThirdPresets =>
       List.unmodifiable(_lowerThirdPresets);
@@ -204,6 +218,7 @@ class DirectorController extends ChangeNotifier {
   Future<void> initialize() async {
     await WakelockPlus.enable();
     await programRenderer.initialize();
+    await secondaryRenderer.initialize();
     await previewRenderer.initialize();
 
     _signaling.onMessage = _handleSignalingMessage;
@@ -217,6 +232,7 @@ class DirectorController extends ChangeNotifier {
     _listenRtmpEvents();
     _listenGalleryRecordEvents();
     await _loadLowerThirdPresets();
+    await _loadSavedOverlays();
     await refreshDirectorAudioRouting();
     _startTelemetryPolling();
     _isRunning = true;
@@ -228,6 +244,24 @@ class DirectorController extends ChangeNotifier {
     if (_isDisposed) return;
     _lowerThirdPresets = loaded;
     _safeNotify();
+  }
+
+  Future<void> _loadSavedOverlays() async {
+    final bank = await _overlayStore.load();
+    if (_isDisposed) return;
+    _overlayLayers
+      ..clear()
+      ..addAll(bank.layers);
+    _overlayCounter = _overlayLayers.length;
+    _watermarkConfig = bank.watermark;
+    _safeNotify();
+  }
+
+  Future<void> _persistOverlaysBank() async {
+    await _overlayStore.save(
+      layers: _overlayLayers,
+      watermark: _watermarkConfig,
+    );
   }
 
   /// Fuerza AudioManager a MODE_NORMAL (evita que WebRTC silencie la consola USB-C en Tab S10 FE)
@@ -340,9 +374,26 @@ class DirectorController extends ChangeNotifier {
     });
   }
 
-  // ---- HELPER TRANSICIÓN CUT / FADE (CÁMARAS, IMÁGENES Y VIDEOS) ----
+  // ---- HELPER TRANSICIÓN CUT / FADE / STINGER LOGO (CÁMARAS, IMÁGENES Y VIDEOS) ----
 
   Future<void> _runWithTransition(Future<void> Function() applyChange) async {
+    if (_transitionMode == TransitionMode.stinger) {
+      _isStingerTransition = true;
+      _safeNotify();
+      await Future.delayed(const Duration(milliseconds: 220));
+      if (_isDisposed) return;
+
+      await applyChange();
+      if (_isDisposed) return;
+      _safeNotify();
+
+      await Future.delayed(const Duration(milliseconds: 95));
+      if (_isDisposed) return;
+      _isStingerTransition = false;
+      _safeNotify();
+      return;
+    }
+
     if (_transitionMode == TransitionMode.fade) {
       _isFadingTransition = true;
       _safeNotify();
@@ -412,12 +463,13 @@ class DirectorController extends ChangeNotifier {
       if (pickedList.isEmpty || _isDisposed) return;
 
       for (final file in pickedList) {
-        _appendOverlayFromPath(file.path, file.name);
+        await _appendOverlayFromPath(file.path, file.name);
       }
 
       _sideTab = DirectorSideTab.overlays;
       _showPautaPanel = true;
       _safeNotify();
+      await _persistOverlaysBank();
     } catch (e) {
       _lastError = 'No se pudo cargar la plantilla overlay: $e';
       _safeNotify();
@@ -449,7 +501,7 @@ class DirectorController extends ChangeNotifier {
             lower.endsWith('.webm') ||
             lower.endsWith('.jpg') ||
             lower.endsWith('.jpeg')) {
-          _appendOverlayFromPath(path, file.name);
+          await _appendOverlayFromPath(path, file.name);
           added++;
         }
       }
@@ -460,6 +512,9 @@ class DirectorController extends ChangeNotifier {
       _sideTab = DirectorSideTab.overlays;
       _showPautaPanel = true;
       _safeNotify();
+      if (added > 0) {
+        await _persistOverlaysBank();
+      }
     } catch (e) {
       _lastError = 'No se pudo cargar el archivo overlay: $e';
       _safeNotify();
@@ -469,18 +524,20 @@ class DirectorController extends ChangeNotifier {
     }
   }
 
-  void _appendOverlayFromPath(String path, String rawNameInput) {
+  Future<void> _appendOverlayFromPath(String path, String rawNameInput) async {
     _overlayCounter++;
-    final format = OverlayMediaFormat.fromPath(path);
+    final id = _uuid.v4();
+    final savedPath = await _overlayStore.persistAssetFile(path, 'ov_$id');
+    final format = OverlayMediaFormat.fromPath(savedPath);
     final rawName = rawNameInput.trim();
     final dotIdx = rawName.lastIndexOf('.');
     final cleanName = dotIdx > 0 ? rawName.substring(0, dotIdx) : rawName;
 
     _overlayLayers.add(
       OverlayLayerItem(
-        id: _uuid.v4(),
+        id: id,
         name: cleanName.isNotEmpty ? cleanName : 'Plantilla $_overlayCounter',
-        filePath: path,
+        filePath: savedPath,
         format: format,
         isActive: false,
         opacity: 1.0,
@@ -544,6 +601,7 @@ class DirectorController extends ChangeNotifier {
     _overlayLayers[idx] =
         _overlayLayers[idx].copyWith(opacity: opacity.clamp(0.1, 1.0));
     _safeNotify();
+    _persistOverlaysBank();
   }
 
   void cycleOverlayPosition(String overlayId) {
@@ -556,13 +614,18 @@ class DirectorController extends ChangeNotifier {
     };
     _overlayLayers[idx] = _overlayLayers[idx].copyWith(position: nextPos);
     _safeNotify();
+    _persistOverlaysBank();
   }
 
   Future<void> removeOverlayLayer(String overlayId) async {
+    final idx = _overlayLayers.indexWhere((o) => o.id == overlayId);
+    final removedPath = idx != -1 ? _overlayLayers[idx].filePath : null;
     _overlayLayers.removeWhere((o) => o.id == overlayId);
     final vc = _overlayVideoControllers.remove(overlayId);
     await vc?.dispose();
     _safeNotify();
+    await _overlayStore.deletePersistedAsset(removedPath);
+    await _persistOverlaysBank();
   }
 
   // ---- SLOT FIJO: MARCA DE AGUA / LOGO (NIVEL SUPERIOR) ----
@@ -574,13 +637,19 @@ class DirectorController extends ChangeNotifier {
       final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
       if (picked == null || _isDisposed) return;
 
+      final oldPath = _watermarkConfig.filePath;
+      final savedPath =
+          await _overlayStore.persistAssetFile(picked.path, 'wm_${_uuid.v4()}');
+      if (_isDisposed) return;
       _watermarkConfig = _watermarkConfig.copyWith(
-        filePath: picked.path,
+        filePath: savedPath,
         isVisible: true,
       );
       _sideTab = DirectorSideTab.overlays;
       _showPautaPanel = true;
       _safeNotify();
+      await _overlayStore.deletePersistedAsset(oldPath);
+      await _persistOverlaysBank();
     } catch (e) {
       _lastError = 'No se pudo cargar la marca de agua: $e';
       _safeNotify();
@@ -603,13 +672,19 @@ class DirectorController extends ChangeNotifier {
           : null;
       if (path == null || path.isEmpty || _isDisposed) return;
 
+      final oldPath = _watermarkConfig.filePath;
+      final savedPath =
+          await _overlayStore.persistAssetFile(path, 'wm_${_uuid.v4()}');
+      if (_isDisposed) return;
       _watermarkConfig = _watermarkConfig.copyWith(
-        filePath: path,
+        filePath: savedPath,
         isVisible: true,
       );
       _sideTab = DirectorSideTab.overlays;
       _showPautaPanel = true;
       _safeNotify();
+      await _overlayStore.deletePersistedAsset(oldPath);
+      await _persistOverlaysBank();
     } catch (e) {
       _lastError = 'No se pudo cargar la marca de agua: $e';
       _safeNotify();
@@ -623,17 +698,20 @@ class DirectorController extends ChangeNotifier {
     if (!_watermarkConfig.hasImage) return;
     _watermarkConfig = _watermarkConfig.copyWith(isVisible: visible);
     _safeNotify();
+    _persistOverlaysBank();
   }
 
   void setWatermarkOpacity(double opacity) {
     _watermarkConfig =
         _watermarkConfig.copyWith(opacity: opacity.clamp(0.15, 1.0));
     _safeNotify();
+    _persistOverlaysBank();
   }
 
   void setWatermarkScale(double scale) {
     _watermarkConfig = _watermarkConfig.copyWith(scale: scale.clamp(0.08, 0.35));
     _safeNotify();
+    _persistOverlaysBank();
   }
 
   void cycleWatermarkCorner() {
@@ -645,11 +723,15 @@ class DirectorController extends ChangeNotifier {
     };
     _watermarkConfig = _watermarkConfig.copyWith(corner: next);
     _safeNotify();
+    _persistOverlaysBank();
   }
 
   void clearWatermark() {
+    final oldPath = _watermarkConfig.filePath;
     _watermarkConfig = const WatermarkConfig();
     _safeNotify();
+    _overlayStore.deletePersistedAsset(oldPath);
+    _persistOverlaysBank();
   }
 
   /// Permite seleccionar varias imágenes a la vez (ej: 4 placas) y dejarlas pautadas
@@ -1163,10 +1245,16 @@ class DirectorController extends ChangeNotifier {
         } else {
           if (_activeLiveCameraId == cameraNode.id) {
             programRenderer.srcObject = stream;
-          } else if (_previewCameraId == null) {
-            selectPreviewCamera(cameraNode.id);
-          } else if (_previewCameraId == cameraNode.id) {
-            previewRenderer.srcObject = stream;
+          } else {
+            if (_secondaryCameraId == null || _secondaryCameraId == cameraNode.id) {
+              _secondaryCameraId = cameraNode.id;
+              secondaryRenderer.srcObject = stream;
+            }
+            if (_previewCameraId == null) {
+              selectPreviewCamera(cameraNode.id);
+            } else if (_previewCameraId == cameraNode.id) {
+              previewRenderer.srcObject = stream;
+            }
           }
           _syncAudioRouting();
         }
@@ -1255,8 +1343,21 @@ class DirectorController extends ChangeNotifier {
       }
       _restoreLogoOrClearImage();
 
+      final previousLiveId = _activeLiveCameraId;
       _activeLiveCameraId = node.id;
       programRenderer.srcObject = node.stream;
+
+      // Si elegiste como principal la que era CAM B, intercambiamos automáticamente para no repetir cámara en PiP / 2 CAM
+      if (_secondaryCameraId == node.id &&
+          previousLiveId != null &&
+          previousLiveId != node.id) {
+        final prevNode = _findNodeById(previousLiveId);
+        if (prevNode != null && prevNode.stream != null) {
+          _secondaryCameraId = prevNode.id;
+          secondaryRenderer.srcObject = prevNode.stream;
+        }
+      }
+      _ensureSecondaryCamera();
       _syncAudioRouting();
       _broadcastCurrentTally();
 
@@ -1339,10 +1440,88 @@ class DirectorController extends ChangeNotifier {
   }
 
   void toggleTransitionMode() {
-    _transitionMode = _transitionMode == TransitionMode.cut
-        ? TransitionMode.fade
-        : TransitionMode.cut;
+    _transitionMode = switch (_transitionMode) {
+      TransitionMode.cut => TransitionMode.fade,
+      TransitionMode.fade => TransitionMode.stinger,
+      TransitionMode.stinger => TransitionMode.cut,
+    };
     _safeNotify();
+  }
+
+  // ---- PLANOS MULTICÁMARA DE ESTUDIO: NORMAL | PiP | PANTALLA DIVIDIDA (2 CAM) ----
+
+  void cycleProgramLayout() {
+    final next = switch (_programLayout) {
+      ProgramLayoutMode.single => ProgramLayoutMode.pipCorner,
+      ProgramLayoutMode.pipCorner => ProgramLayoutMode.splitDual,
+      ProgramLayoutMode.splitDual => ProgramLayoutMode.single,
+    };
+    setProgramLayout(next);
+  }
+
+  void setProgramLayout(ProgramLayoutMode mode) {
+    _programLayout = mode;
+    if (mode != ProgramLayoutMode.single) {
+      _ensureSecondaryCamera();
+    }
+    _safeNotify();
+  }
+
+  void cyclePipCorner() {
+    _pipCorner = switch (_pipCorner) {
+      PipCorner.bottomRight => PipCorner.bottomLeft,
+      PipCorner.bottomLeft => PipCorner.topLeft,
+      PipCorner.topLeft => PipCorner.topRight,
+      PipCorner.topRight => PipCorner.bottomRight,
+    };
+    _safeNotify();
+  }
+
+  /// Elige qué cámara va como CAM B en PiP o Pantalla Dividida (1 toque, sin cortar el vivo)
+  void selectSecondaryCamera(String cameraId) {
+    final node = _findNodeById(cameraId);
+    if (node == null || node.stream == null) return;
+    if (node.id == _activeLiveCameraId) {
+      // Si tocas la misma cámara principal como B, busca otra distinta si existe
+      final alt = slots.firstWhere(
+        (s) => s != null && s.stream != null && s.id != _activeLiveCameraId,
+        orElse: () => null,
+      );
+      if (alt != null) {
+        _secondaryCameraId = alt.id;
+        secondaryRenderer.srcObject = alt.stream;
+      }
+    } else {
+      _secondaryCameraId = node.id;
+      secondaryRenderer.srcObject = node.stream;
+    }
+    if (_programLayout == ProgramLayoutMode.single) {
+      _programLayout = ProgramLayoutMode.splitDual;
+    }
+    _safeNotify();
+  }
+
+  void _ensureSecondaryCamera() {
+    final current = _findNodeById(_secondaryCameraId);
+    if (current != null &&
+        current.stream != null &&
+        current.id != _activeLiveCameraId) {
+      if (secondaryRenderer.srcObject != current.stream) {
+        secondaryRenderer.srcObject = current.stream;
+      }
+      return;
+    }
+    final candidate = slots.firstWhere(
+      (s) => s != null && s.stream != null && s.id != _activeLiveCameraId,
+      orElse: () => null,
+    );
+    if (candidate != null && candidate.stream != null) {
+      _secondaryCameraId = candidate.id;
+      secondaryRenderer.srcObject = candidate.stream;
+    } else {
+      _secondaryCameraId = null;
+      secondaryRenderer.srcObject = null;
+    }
   }
 
   void updateOverlay(OverlayConfig config) {
@@ -1566,6 +1745,12 @@ class DirectorController extends ChangeNotifier {
       previewRenderer.srcObject = null;
     }
 
+    if (_secondaryCameraId == cameraId) {
+      _secondaryCameraId = null;
+      secondaryRenderer.srcObject = null;
+      _ensureSecondaryCamera();
+    }
+
     if (_activeLiveCameraId == cameraId) {
       final fallback = slots.firstWhere(
         (s) => s != null && s.stream != null,
@@ -1627,6 +1812,8 @@ class DirectorController extends ChangeNotifier {
     }
     programRenderer.srcObject = null;
     programRenderer.dispose();
+    secondaryRenderer.srcObject = null;
+    secondaryRenderer.dispose();
     previewRenderer.srcObject = null;
     previewRenderer.dispose();
     super.dispose();

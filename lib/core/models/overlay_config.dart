@@ -1,6 +1,33 @@
 enum TransitionMode {
-  cut,
-  fade,
+  cut('CUT'),
+  fade('FADE'),
+  stinger('LOGO');
+
+  final String label;
+  const TransitionMode(this.label);
+}
+
+/// Modo de plano multicámara del Monitor EN VIVO (PGM):
+/// - single: cámara, imagen o video a cuadro completo
+/// - pipCorner: diapositiva/video/cámara principal en grande + cámara en esquina (PiP)
+/// - splitDual: 2 cámaras lado a lado (o diapositiva/video + cámara lado a lado)
+enum ProgramLayoutMode {
+  single('NORMAL'),
+  pipCorner('PiP'),
+  splitDual('2 CAM');
+
+  final String label;
+  const ProgramLayoutMode(this.label);
+}
+
+enum PipCorner {
+  bottomRight('Inf. Der.'),
+  bottomLeft('Inf. Izq.'),
+  topRight('Sup. Der.'),
+  topLeft('Sup. Izq.');
+
+  final String label;
+  const PipCorner(this.label);
 }
 
 enum LowerThirdStyle {

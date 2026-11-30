@@ -189,7 +189,7 @@ class OverlayLayersPanel extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  'Se superponen sin interrumpir cámaras, pauta ni audio.',
+                  'Guardadas automáticamente • Se superponen sin cortar el vivo.',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 8.5,
