@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/network_constants.dart';
 import '../../core/models/media_overlay_config.dart';
+import '../../core/models/overlay_config.dart';
 import '../../core/utils/device_utils.dart';
 import 'director_controller.dart';
 import 'widgets/camera_slot_tile.dart';
