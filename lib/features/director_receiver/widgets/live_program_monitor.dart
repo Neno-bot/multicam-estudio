@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/models/broadcast_extras_config.dart';
 import '../../../core/models/camera_node.dart';
 import '../../../core/models/media_overlay_config.dart';
 import '../../../core/models/overlay_config.dart';
 import '../../../core/models/overlay_layer_item.dart';
 import '../../../core/models/stream_stats.dart';
+import 'broadcast_ticker_bar.dart';
 
 typedef CaptureRectCallback = void Function(
   int left,
@@ -33,6 +35,8 @@ class LiveProgramMonitor extends StatefulWidget {
   final bool isFadingTransition;
   final bool isStingerTransition;
   final OverlayConfig overlayConfig;
+  final CountdownConfig countdownConfig;
+  final TickerConfig tickerConfig;
   final ImageOverlayConfig imageOverlay;
   final List<OverlayLayerItem> overlayLayers;
   final VideoPlayerController? Function(String overlayId)?
@@ -71,6 +75,8 @@ class LiveProgramMonitor extends StatefulWidget {
     this.programLayout = ProgramLayoutMode.single,
     this.pipCorner = PipCorner.bottomRight,
     this.isStingerTransition = false,
+    this.countdownConfig = const CountdownConfig(),
+    this.tickerConfig = const TickerConfig(),
     this.overlayLayers = const [],
     this.overlayVideoControllerFor,
     this.watermarkConfig = const WatermarkConfig(),
@@ -227,6 +233,10 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
             final ltBarW = (cw * 0.008).clamp(2.5, 4.5);
             final pipW = (cw * 0.27).clamp(76.0, 250.0);
             final pipMargin = (cw * 0.026).clamp(6.0, 16.0);
+            final showTicker = widget.tickerConfig.isVisible &&
+                widget.tickerConfig.hasActiveText;
+            final tickerH =
+                showTicker ? BroadcastTickerBar.barHeightFor(cw) : 0.0;
 
             Widget buildFullscreenImageWidget() => Container(
                   color: Colors.black,
@@ -324,7 +334,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                         : null,
                     bottom: (widget.pipCorner == PipCorner.bottomLeft ||
                             widget.pipCorner == PipCorner.bottomRight)
-                        ? pipMargin
+                        ? pipMargin + tickerH
                         : null,
                     left: (widget.pipCorner == PipCorner.topLeft ||
                             widget.pipCorner == PipCorner.bottomLeft)
@@ -448,7 +458,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                 // Rótulo de texto Lower Third compacto, proporcional y con estilos de TV (Nivel Medio)
                 Positioned(
                   left: ltMargin,
-                  bottom: ltMargin,
+                  bottom: ltMargin + tickerH,
                   child: IgnorePointer(
                     child: AnimatedSlide(
                       duration: const Duration(milliseconds: 260),
@@ -561,6 +571,31 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                           ),
                         ),
                       ),
+                    ),
+                  ),
+
+                // === CUENTA REGRESIVA ANIMADA DE INICIO ("INICIAMOS EN 05:00") ===
+                if (widget.countdownConfig.isVisible)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: _CountdownBroadcastCard(
+                          config: widget.countdownConfig,
+                          canvasWidth: cw,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // === CINTILLO DESLIZANTE INFERIOR (TICKER ESTILO TV) ===
+                if (showTicker)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: BroadcastTickerBar(
+                      config: widget.tickerConfig,
+                      canvasWidth: cw,
                     ),
                   ),
 
@@ -950,6 +985,108 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
       child: AspectRatio(
         aspectRatio: aspect,
         child: VideoPlayer(vc),
+      ),
+    );
+  }
+}
+
+class _CountdownBroadcastCard extends StatelessWidget {
+  final CountdownConfig config;
+  final double canvasWidth;
+
+  const _CountdownBroadcastCard({
+    required this.config,
+    required this.canvasWidth,
+  });
+
+  Color _accentFor(LowerThirdStyle style) {
+    switch (style) {
+      case LowerThirdStyle.classicRed:
+        return const Color(0xFFEF4444);
+      case LowerThirdStyle.broadcastBlue:
+        return const Color(0xFF3B82F6);
+      case LowerThirdStyle.ministryGold:
+        return const Color(0xFFF59E0B);
+      case LowerThirdStyle.minimalGlass:
+        return Colors.white;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = _accentFor(config.style);
+    final clockSize = (canvasWidth * 0.105).clamp(24.0, 64.0);
+    final headlineSize = (canvasWidth * 0.025).clamp(8.5, 16.0);
+    final padH = (canvasWidth * 0.045).clamp(14.0, 32.0);
+    final padV = (canvasWidth * 0.026).clamp(8.0, 18.0);
+    final barW = (canvasWidth * 0.34).clamp(110.0, 260.0);
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A0F1C).withAlpha(222),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withAlpha(200), width: 1.8),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withAlpha(190),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: (headlineSize * 0.55).clamp(5.0, 9.0),
+                height: (headlineSize * 0.55).clamp(5.0, 9.0),
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                config.headline.toUpperCase(),
+                style: TextStyle(
+                  fontSize: headlineSize,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.4,
+                  color: Colors.white.withAlpha(235),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            config.clockLabel,
+            style: TextStyle(
+              fontSize: clockSize,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 2.0,
+              color: Colors.white,
+              height: 1.05,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: SizedBox(
+              width: barW,
+              height: (canvasWidth * 0.008).clamp(3.0, 5.5),
+              child: LinearProgressIndicator(
+                value: config.progress,
+                backgroundColor: Colors.white12,
+                valueColor: AlwaysStoppedAnimation<Color>(accent),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

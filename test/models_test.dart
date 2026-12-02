@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:multicam_studio/core/models/broadcast_extras_config.dart';
 import 'package:multicam_studio/core/models/media_cue_item.dart';
 import 'package:multicam_studio/core/models/media_overlay_config.dart';
 import 'package:multicam_studio/core/models/overlay_config.dart';
@@ -183,6 +184,55 @@ void main() {
       expect(ProgramLayoutMode.pipCorner.label, 'PiP');
       expect(ProgramLayoutMode.splitDual.label, '2 CAM');
       expect(TransitionMode.stinger.label, 'LOGO');
+    });
+  });
+
+  group('BroadcastExtras & Permanent Pauta / RTMP Profiles', () {
+    test('formatea cuenta regresiva y serializa Ticker + Perfil RTMP + MediaCueItem', () {
+      const cd = CountdownConfig(totalSeconds: 300, remainingSeconds: 125);
+      expect(cd.clockLabel, '02:05');
+      expect(cd.progress, closeTo(125 / 300, 0.001));
+
+      final tk = TickerConfig(
+        badgeLabel: 'AVISO',
+        speed: TickerSpeed.fast,
+        style: LowerThirdStyle.ministryGold,
+        messages: const [
+          TickerMessageItem(id: 'm1', text: 'Mensaje 1', isEnabled: true),
+          TickerMessageItem(id: 'm2', text: 'Oculto', isEnabled: false),
+          TickerMessageItem(id: 'm3', text: 'Mensaje 2', isEnabled: true),
+        ],
+      );
+      expect(tk.combinedText, 'Mensaje 1    •    Mensaje 2');
+      final restoredTk = TickerConfig.fromJson(tk.toJson());
+      expect(restoredTk.badgeLabel, 'AVISO');
+      expect(restoredTk.speed, TickerSpeed.fast);
+      expect(restoredTk.messages.length, 3);
+
+      const prof = SavedRtmpProfile(
+        id: 'yt-1',
+        name: 'YouTube Iglesia',
+        platform: StreamPlatform.youtube,
+        serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
+        streamKey: 'abcd-1234',
+        bitrateKbps: 4000,
+      );
+      final restoredProf = SavedRtmpProfile.fromJson(prof.toJson());
+      expect(restoredProf.name, 'YouTube Iglesia');
+      expect(restoredProf.platform, StreamPlatform.youtube);
+      expect(restoredProf.streamKey, 'abcd-1234');
+      expect(restoredProf.bitrateKbps, 4000);
+
+      const cue = MediaCueItem(
+        id: 'c-1',
+        label: 'IMG 1',
+        filePath: '/tmp/slide.png',
+        type: MediaCueType.image,
+        imagePlacement: ImageOverlayPlacement.topLeftLogo,
+      );
+      final restoredCue = MediaCueItem.fromJson(cue.toJson());
+      expect(restoredCue.id, 'c-1');
+      expect(restoredCue.imagePlacement, ImageOverlayPlacement.topLeftLogo);
     });
   });
 }

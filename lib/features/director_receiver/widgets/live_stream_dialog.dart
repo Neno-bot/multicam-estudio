@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/models/broadcast_extras_config.dart';
 import '../../../core/models/media_overlay_config.dart';
 
 class LiveStreamConfig {
@@ -27,12 +29,18 @@ class LiveStreamDialog extends StatefulWidget {
   final bool isCurrentlyStreaming;
   final String? currentStatusMessage;
   final VoidCallback onStopStream;
+  final List<SavedRtmpProfile> savedProfiles;
+  final Future<void> Function(SavedRtmpProfile profile)? onSaveProfile;
+  final Future<void> Function(String profileId)? onDeleteProfile;
 
   const LiveStreamDialog({
     super.key,
     required this.isCurrentlyStreaming,
     this.currentStatusMessage,
     required this.onStopStream,
+    this.savedProfiles = const [],
+    this.onSaveProfile,
+    this.onDeleteProfile,
   });
 
   @override
@@ -48,6 +56,9 @@ class _LiveStreamDialogState extends State<LiveStreamDialog> {
   late StreamPlatform _platform;
   late final TextEditingController _serverCtrl;
   late final TextEditingController _keyCtrl;
+  late final TextEditingController _profileNameCtrl;
+  late List<SavedRtmpProfile> _profiles;
+  String? _selectedProfileId;
   int _bitrateKbps = 2500;
   bool _enterCleanMode = false;
   bool _hideKey = false;
@@ -60,6 +71,8 @@ class _LiveStreamDialogState extends State<LiveStreamDialog> {
     _platform = _lastPlatform;
     _serverCtrl = TextEditingController(text: _lastServer);
     _keyCtrl = TextEditingController(text: _lastKey);
+    _profileNameCtrl = TextEditingController();
+    _profiles = List<SavedRtmpProfile>.from(widget.savedProfiles);
     _showServerField = _platform == StreamPlatform.custom;
   }
 
@@ -70,7 +83,73 @@ class _LiveStreamDialogState extends State<LiveStreamDialog> {
     _lastKey = _keyCtrl.text.trim();
     _serverCtrl.dispose();
     _keyCtrl.dispose();
+    _profileNameCtrl.dispose();
     super.dispose();
+  }
+
+  void _applySavedProfile(SavedRtmpProfile profile) {
+    setState(() {
+      _selectedProfileId = profile.id;
+      _platform = profile.platform;
+      _serverCtrl.text = profile.serverUrl;
+      _keyCtrl.text = profile.streamKey;
+      _bitrateKbps = profile.bitrateKbps;
+      _profileNameCtrl.text = profile.name;
+      _showServerField = profile.platform == StreamPlatform.custom;
+      _pasteFeedback = 'Perfil "${profile.name}" cargado correctamente.';
+    });
+  }
+
+  Future<void> _saveCurrentAsProfile() async {
+    final server = _serverCtrl.text.trim();
+    final key = _keyCtrl.text.trim();
+    if (server.isEmpty || (key.isEmpty && _platform != StreamPlatform.custom)) {
+      setState(() {
+        _pasteFeedback = 'Primero pega tu clave RTMP para poder guardarla.';
+      });
+      return;
+    }
+
+    final defaultName = _platform == StreamPlatform.youtube
+        ? 'YouTube Live'
+        : _platform == StreamPlatform.facebook
+            ? 'Facebook Live'
+            : 'Canal RTMP';
+    final name = _profileNameCtrl.text.trim().isNotEmpty
+        ? _profileNameCtrl.text.trim()
+        : defaultName;
+
+    final profile = SavedRtmpProfile(
+      id: _selectedProfileId ?? const Uuid().v4(),
+      name: name,
+      platform: _platform,
+      serverUrl: server,
+      streamKey: key,
+      bitrateKbps: _bitrateKbps,
+    );
+
+    setState(() {
+      final idx = _profiles.indexWhere((p) => p.id == profile.id);
+      if (idx != -1) {
+        _profiles[idx] = profile;
+      } else {
+        _profiles.insert(0, profile);
+      }
+      _selectedProfileId = profile.id;
+      _profileNameCtrl.text = profile.name;
+      _pasteFeedback = 'Clave "${profile.name}" guardada correctamente.';
+    });
+    await widget.onSaveProfile?.call(profile);
+  }
+
+  Future<void> _deleteSavedProfile(SavedRtmpProfile profile) async {
+    setState(() {
+      _profiles.removeWhere((p) => p.id == profile.id);
+      if (_selectedProfileId == profile.id) {
+        _selectedProfileId = null;
+      }
+    });
+    await widget.onDeleteProfile?.call(profile.id);
   }
 
   void _selectPlatform(StreamPlatform platform) {
@@ -214,6 +293,56 @@ class _LiveStreamDialogState extends State<LiveStreamDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_profiles.isNotEmpty) ...[
+          Text(
+            'CLAVES GUARDADAS (1 TOQUE):',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+              color: Colors.grey.shade400,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Wrap(
+            spacing: 6,
+            runSpacing: 5,
+            children: _profiles.map((p) {
+              final selected = _selectedProfileId == p.id;
+              final icon = p.platform == StreamPlatform.youtube
+                  ? Icons.play_circle_fill_rounded
+                  : p.platform == StreamPlatform.facebook
+                      ? Icons.facebook_rounded
+                      : Icons.sensors_rounded;
+              final color = p.platform == StreamPlatform.youtube
+                  ? const Color(0xFFEF4444)
+                  : p.platform == StreamPlatform.facebook
+                      ? const Color(0xFF3B82F6)
+                      : const Color(0xFF22C55E);
+              return InputChip(
+                visualDensity: VisualDensity.compact,
+                selected: selected,
+                selectedColor: color.withAlpha(65),
+                backgroundColor: const Color(0xFF1B2333),
+                side: BorderSide(
+                  color: selected ? color : Colors.white12,
+                ),
+                avatar: Icon(icon, size: 15, color: color),
+                label: Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: () => _applySavedProfile(p),
+                onDeleted: () => _deleteSavedProfile(p),
+                deleteIconColor: Colors.white54,
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 9),
+        ],
         SegmentedButton<StreamPlatform>(
           style: const ButtonStyle(
             visualDensity: VisualDensity.compact,
@@ -307,6 +436,50 @@ class _LiveStreamDialogState extends State<LiveStreamDialog> {
               label: const Text(
                 'PEGAR',
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 7),
+        // Fila para guardar la clave actual con nombre permanente (ej: "YouTube Iglesia")
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _profileNameCtrl,
+                maxLength: 28,
+                style: const TextStyle(fontSize: 12),
+                decoration: const InputDecoration(
+                  labelText: 'Guardar clave con nombre (opcional)',
+                  labelStyle: TextStyle(fontSize: 11),
+                  hintText: 'Ej: YouTube Iglesia / Facebook Domingo',
+                  hintStyle: TextStyle(fontSize: 11),
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  counterText: '',
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 8,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF22C55E).withAlpha(46),
+                foregroundColor: const Color(0xFF4ADE80),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 9,
+                ),
+              ),
+              onPressed: _saveCurrentAsProfile,
+              icon: const Icon(Icons.bookmark_add_rounded, size: 16),
+              label: const Text(
+                'GUARDAR',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
               ),
             ),
           ],

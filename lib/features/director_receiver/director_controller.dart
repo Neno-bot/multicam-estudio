@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/constants/network_constants.dart';
+import '../../core/models/broadcast_extras_config.dart';
 import '../../core/models/camera_node.dart';
 import '../../core/models/media_cue_item.dart';
 import '../../core/models/media_overlay_config.dart';
@@ -21,12 +22,15 @@ import '../../services/discovery/local_discovery_service.dart';
 import '../../services/recording/gallery_recorder_service.dart';
 import '../../services/recording/program_recorder_service.dart';
 import '../../services/signaling/director_signaling_server.dart';
+import '../../services/storage/broadcast_extras_store.dart';
 import '../../services/storage/lower_third_preset_store.dart';
+import '../../services/storage/media_pauta_store.dart';
 import '../../services/storage/overlay_layers_store.dart';
+import '../../services/storage/rtmp_profile_store.dart';
 import '../../services/streaming/rtmp_stream_service.dart';
 import '../../services/webrtc/director_webrtc_service.dart';
 
-enum DirectorSideTab { pauta, overlays, rotulo }
+enum DirectorSideTab { pauta, overlays, rotulo, tv }
 
 class DirectorController extends ChangeNotifier {
   final LocalDiscoveryService _discovery = LocalDiscoveryService();
@@ -37,6 +41,9 @@ class DirectorController extends ChangeNotifier {
   final RtmpStreamService _rtmpService = RtmpStreamService();
   final LowerThirdPresetStore _presetStore = LowerThirdPresetStore();
   final OverlayLayersStore _overlayStore = OverlayLayersStore();
+  final MediaPautaStore _pautaStore = MediaPautaStore();
+  final BroadcastExtrasStore _extrasStore = BroadcastExtrasStore();
+  final RtmpProfileStore _rtmpProfileStore = RtmpProfileStore();
   final ImagePicker _imagePicker = ImagePicker();
   final Uuid _uuid = const Uuid();
 
@@ -74,6 +81,13 @@ class DirectorController extends ChangeNotifier {
   OverlayConfig _overlayConfig = const OverlayConfig();
   List<LowerThirdPreset> _lowerThirdPresets =
       LowerThirdPresetStore.defaultPresets();
+
+  // v2.2: Cuenta regresiva de inicio + Cintillo deslizante (Ticker) + Perfiles RTMP guardados
+  CountdownConfig _countdownConfig = const CountdownConfig();
+  Timer? _countdownTimer;
+  TickerConfig _tickerConfig =
+      TickerConfig(messages: TickerConfig.defaultMessages());
+  List<SavedRtmpProfile> _savedRtmpProfiles = const [];
 
   // v1.3-v1.4: Bandeja de Pauta Switcher (Múltiples imágenes + videos a la palma de la mano)
   final List<MediaCueItem> _mediaCues = [];
@@ -135,6 +149,13 @@ class DirectorController extends ChangeNotifier {
   OverlayConfig get overlayConfig => _overlayConfig;
   List<LowerThirdPreset> get lowerThirdPresets =>
       List.unmodifiable(_lowerThirdPresets);
+  CountdownConfig get countdownConfig => _countdownConfig;
+  TickerConfig get tickerConfig => _tickerConfig;
+  List<SavedRtmpProfile> get savedRtmpProfiles =>
+      List.unmodifiable(_savedRtmpProfiles);
+  int get activeTvExtrasCount =>
+      (_countdownConfig.isVisible ? 1 : 0) +
+      (_tickerConfig.isVisible && _tickerConfig.hasActiveText ? 1 : 0);
   Stream<AudioMeterReading> get audioMeterStream =>
       _rtmpService.audioMeterStream;
   List<MediaCueItem> get mediaCues => List.unmodifiable(_mediaCues);
@@ -233,10 +254,80 @@ class DirectorController extends ChangeNotifier {
     _listenGalleryRecordEvents();
     await _loadLowerThirdPresets();
     await _loadSavedOverlays();
+    await _loadSavedPauta();
+    await _loadSavedBroadcastExtras();
+    await _loadSavedRtmpProfiles();
     await refreshDirectorAudioRouting();
     _startTelemetryPolling();
     _isRunning = true;
     _safeNotify();
+  }
+
+  Future<void> _loadSavedPauta() async {
+    final loaded = await _pautaStore.loadCues();
+    if (_isDisposed) return;
+    _mediaCues
+      ..clear()
+      ..addAll(loaded);
+    _imgCounter =
+        _mediaCues.where((c) => c.type == MediaCueType.image).length;
+    _vidCounter =
+        _mediaCues.where((c) => c.type == MediaCueType.video).length;
+    _safeNotify();
+  }
+
+  Future<void> _persistPauta() async {
+    await _pautaStore.saveCues(_mediaCues);
+  }
+
+  Future<void> _loadSavedBroadcastExtras() async {
+    final saved = await _extrasStore.load();
+    if (_isDisposed) return;
+    _tickerConfig = saved.ticker;
+    _countdownConfig = CountdownConfig(
+      isVisible: false,
+      isRunning: false,
+      headline: saved.countdownHeadline,
+      totalSeconds: saved.countdownTotalSeconds,
+      remainingSeconds: saved.countdownTotalSeconds,
+      autoSwitchToCamera: saved.countdownAutoSwitch,
+      style: saved.countdownStyle,
+    );
+    _safeNotify();
+  }
+
+  Future<void> _persistBroadcastExtras() async {
+    await _extrasStore.save(
+      ticker: _tickerConfig,
+      countdown: _countdownConfig,
+    );
+  }
+
+  Future<void> _loadSavedRtmpProfiles() async {
+    final loaded = await _rtmpProfileStore.loadProfiles();
+    if (_isDisposed) return;
+    _savedRtmpProfiles = loaded;
+    _safeNotify();
+  }
+
+  Future<void> saveRtmpProfile(SavedRtmpProfile profile) async {
+    final updated = List<SavedRtmpProfile>.from(_savedRtmpProfiles);
+    final idx = updated.indexWhere((p) => p.id == profile.id);
+    if (idx != -1) {
+      updated[idx] = profile;
+    } else {
+      updated.insert(0, profile);
+    }
+    _savedRtmpProfiles = updated;
+    _safeNotify();
+    await _rtmpProfileStore.saveProfiles(_savedRtmpProfiles);
+  }
+
+  Future<void> deleteRtmpProfile(String profileId) async {
+    _savedRtmpProfiles =
+        _savedRtmpProfiles.where((p) => p.id != profileId).toList();
+    _safeNotify();
+    await _rtmpProfileStore.saveProfiles(_savedRtmpProfiles);
   }
 
   Future<void> _loadLowerThirdPresets() async {
@@ -444,6 +535,225 @@ class DirectorController extends ChangeNotifier {
       _showPautaPanel = true;
     }
     _safeNotify();
+  }
+
+  void openTvExtrasTab() {
+    if (_showPautaPanel && _sideTab == DirectorSideTab.tv) {
+      _showPautaPanel = false;
+    } else {
+      _sideTab = DirectorSideTab.tv;
+      _showPautaPanel = true;
+    }
+    _safeNotify();
+  }
+
+  // ---- v2.2: CUENTA REGRESIVA DE INICIO ("INICIAMOS EN 05:00") ----
+
+  void setCountdownDurationSeconds(int seconds) {
+    final clamped = seconds.clamp(15, 3600);
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _countdownConfig = _countdownConfig.copyWith(
+      isRunning: false,
+      totalSeconds: clamped,
+      remainingSeconds: clamped,
+    );
+    _safeNotify();
+    _persistBroadcastExtras();
+  }
+
+  void adjustCountdownMinutes(int deltaMinutes) {
+    final next = (_countdownConfig.remainingSeconds + deltaMinutes * 60)
+        .clamp(15, 3600);
+    final newTotal =
+        next > _countdownConfig.totalSeconds ? next : _countdownConfig.totalSeconds;
+    _countdownConfig = _countdownConfig.copyWith(
+      totalSeconds: newTotal,
+      remainingSeconds: next,
+    );
+    _safeNotify();
+    _persistBroadcastExtras();
+  }
+
+  void setCountdownHeadline(String headline) {
+    final clean = headline.trim();
+    _countdownConfig = _countdownConfig.copyWith(
+      headline: clean.isNotEmpty ? clean : 'INICIAMOS EN',
+    );
+    _safeNotify();
+    _persistBroadcastExtras();
+  }
+
+  void setCountdownStyle(LowerThirdStyle style) {
+    _countdownConfig = _countdownConfig.copyWith(style: style);
+    _safeNotify();
+    _persistBroadcastExtras();
+  }
+
+  void setCountdownAutoSwitch(bool value) {
+    _countdownConfig = _countdownConfig.copyWith(autoSwitchToCamera: value);
+    _safeNotify();
+    _persistBroadcastExtras();
+  }
+
+  void setCountdownVisible(bool visible) {
+    if (!visible) {
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+      _countdownConfig = _countdownConfig.copyWith(
+        isVisible: false,
+        isRunning: false,
+      );
+    } else {
+      final rem = _countdownConfig.remainingSeconds <= 0
+          ? _countdownConfig.totalSeconds
+          : _countdownConfig.remainingSeconds;
+      _countdownConfig = _countdownConfig.copyWith(
+        isVisible: true,
+        remainingSeconds: rem,
+      );
+    }
+    _safeNotify();
+  }
+
+  void startOrPauseCountdown() {
+    if (_countdownConfig.isRunning) {
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+      _countdownConfig = _countdownConfig.copyWith(isRunning: false);
+      _safeNotify();
+      return;
+    }
+
+    final startRem = _countdownConfig.remainingSeconds <= 0
+        ? _countdownConfig.totalSeconds
+        : _countdownConfig.remainingSeconds;
+    _countdownConfig = _countdownConfig.copyWith(
+      isVisible: true,
+      isRunning: true,
+      remainingSeconds: startRem,
+    );
+    _safeNotify();
+
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_isDisposed) {
+        _countdownTimer?.cancel();
+        return;
+      }
+      final nextRem = _countdownConfig.remainingSeconds - 1;
+      if (nextRem <= 0) {
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
+        _countdownConfig = _countdownConfig.copyWith(
+          remainingSeconds: 0,
+          isRunning: false,
+        );
+        _safeNotify();
+        _handleCountdownFinished();
+      } else {
+        _countdownConfig = _countdownConfig.copyWith(remainingSeconds: nextRem);
+        _safeNotify();
+      }
+    });
+  }
+
+  Future<void> _handleCountdownFinished() async {
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (_isDisposed) return;
+    _countdownConfig = _countdownConfig.copyWith(
+      isVisible: false,
+      isRunning: false,
+      remainingSeconds: _countdownConfig.totalSeconds,
+    );
+    _safeNotify();
+
+    // Si el usuario activó el cambio automático y había placa/video de bienvenida, vuelve a la cámara principal
+    if (_countdownConfig.autoSwitchToCamera &&
+        (_activeProgramCueId != null || _isPlayingLocalVideo) &&
+        _activeLiveCameraId != null) {
+      await selectLiveCamera(_activeLiveCameraId!);
+    }
+  }
+
+  void resetCountdown() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _countdownConfig = _countdownConfig.copyWith(
+      isRunning: false,
+      remainingSeconds: _countdownConfig.totalSeconds,
+    );
+    _safeNotify();
+  }
+
+  // ---- v2.2: CINTILLO DESLIZANTE INFERIOR (TICKER DE ANUNCIOS TV) ----
+
+  void setTickerVisible(bool visible) {
+    if (visible && !_tickerConfig.hasActiveText) return;
+    _tickerConfig = _tickerConfig.copyWith(isVisible: visible);
+    _safeNotify();
+  }
+
+  void setTickerBadge(String badge) {
+    final clean = badge.trim();
+    _tickerConfig = _tickerConfig.copyWith(
+      badgeLabel: clean.isNotEmpty ? clean.toUpperCase() : 'EN VIVO',
+    );
+    _safeNotify();
+    _persistBroadcastExtras();
+  }
+
+  void setTickerSpeed(TickerSpeed speed) {
+    _tickerConfig = _tickerConfig.copyWith(speed: speed);
+    _safeNotify();
+    _persistBroadcastExtras();
+  }
+
+  void setTickerStyle(LowerThirdStyle style) {
+    _tickerConfig = _tickerConfig.copyWith(style: style);
+    _safeNotify();
+    _persistBroadcastExtras();
+  }
+
+  Future<void> addTickerMessage(String text) async {
+    final clean = text.trim();
+    if (clean.isEmpty) return;
+    final updated = List<TickerMessageItem>.from(_tickerConfig.messages)
+      ..add(
+        TickerMessageItem(
+          id: _uuid.v4(),
+          text: clean,
+          isEnabled: true,
+        ),
+      );
+    _tickerConfig = _tickerConfig.copyWith(messages: updated);
+    _safeNotify();
+    await _persistBroadcastExtras();
+  }
+
+  Future<void> toggleTickerMessage(String msgId, bool enabled) async {
+    final updated = _tickerConfig.messages
+        .map((m) => m.id == msgId ? m.copyWith(isEnabled: enabled) : m)
+        .toList();
+    var next = _tickerConfig.copyWith(messages: updated);
+    if (!next.hasActiveText && next.isVisible) {
+      next = next.copyWith(isVisible: false);
+    }
+    _tickerConfig = next;
+    _safeNotify();
+    await _persistBroadcastExtras();
+  }
+
+  Future<void> removeTickerMessage(String msgId) async {
+    final updated =
+        _tickerConfig.messages.where((m) => m.id != msgId).toList();
+    var next = _tickerConfig.copyWith(messages: updated);
+    if (!next.hasActiveText && next.isVisible) {
+      next = next.copyWith(isVisible: false);
+    }
+    _tickerConfig = next;
+    _safeNotify();
+    await _persistBroadcastExtras();
   }
 
   /// Congela el último cuadro limpio en salida RTMP/MP4 mientras se abre teclado, diálogo o Galería
@@ -743,11 +1053,18 @@ class DirectorController extends ChangeNotifier {
 
       for (final file in pickedList) {
         _imgCounter++;
+        final id = _uuid.v4();
+        final savedPath = await _pautaStore.persistCueFile(
+          file.path,
+          'img_$id',
+          isVideo: false,
+        );
+        if (_isDisposed) return;
         _mediaCues.add(
           MediaCueItem(
-            id: _uuid.v4(),
+            id: id,
             label: 'IMG $_imgCounter',
-            filePath: file.path,
+            filePath: savedPath,
             type: MediaCueType.image,
             imagePlacement: ImageOverlayPlacement.fullscreenSlide,
           ),
@@ -755,6 +1072,7 @@ class DirectorController extends ChangeNotifier {
       }
       _showPautaPanel = true;
       _safeNotify();
+      await _persistPauta();
     } catch (e) {
       _lastError = 'No se pudieron agregar imágenes: $e';
       _safeNotify();
@@ -772,16 +1090,24 @@ class DirectorController extends ChangeNotifier {
       if (picked == null || _isDisposed) return;
 
       _vidCounter++;
+      final id = _uuid.v4();
+      final savedPath = await _pautaStore.persistCueFile(
+        picked.path,
+        'vid_$id',
+        isVideo: true,
+      );
+      if (_isDisposed) return;
       _mediaCues.add(
         MediaCueItem(
-          id: _uuid.v4(),
+          id: id,
           label: 'VID $_vidCounter',
-          filePath: picked.path,
+          filePath: savedPath,
           type: MediaCueType.video,
         ),
       );
       _showPautaPanel = true;
       _safeNotify();
+      await _persistPauta();
     } catch (e) {
       _lastError = 'No se pudo agregar el video: $e';
       _safeNotify();
@@ -884,9 +1210,12 @@ class DirectorController extends ChangeNotifier {
       );
     }
     _safeNotify();
+    _persistPauta();
   }
 
   Future<void> removeMediaCue(String cueId) async {
+    final idx = _mediaCues.indexWhere((c) => c.id == cueId);
+    final removedPath = idx != -1 ? _mediaCues[idx].filePath : null;
     _mediaCues.removeWhere((c) => c.id == cueId);
     if (_activeProgramCueId == cueId) {
       _activeProgramCueId = null;
@@ -901,6 +1230,8 @@ class DirectorController extends ChangeNotifier {
       }
     }
     _safeNotify();
+    await _pautaStore.deletePersistedFile(removedPath);
+    await _persistPauta();
   }
 
   void _restoreLogoOrClearImage() {
@@ -1802,6 +2133,7 @@ class DirectorController extends ChangeNotifier {
     _overlayVideoControllers.clear();
     _telemetryTimer?.cancel();
     _recordingTimer?.cancel();
+    _countdownTimer?.cancel();
     _recorder.dispose();
     WakelockPlus.disable();
     _discovery.dispose();

@@ -127,6 +127,9 @@ class _DirectorViewState extends State<_DirectorView> {
           isCurrentlyStreaming: ctrl.isRtmpLive,
           currentStatusMessage: ctrl.rtmpStatusMessage,
           onStopStream: ctrl.stopRtmpLive,
+          savedProfiles: ctrl.savedRtmpProfiles,
+          onSaveProfile: ctrl.saveRtmpProfile,
+          onDeleteProfile: ctrl.deleteRtmpProfile,
         ),
       );
     } finally {
@@ -231,6 +234,8 @@ class _DirectorViewState extends State<_DirectorView> {
       isFadingTransition: ctrl.isFadingTransition,
       isStingerTransition: ctrl.isStingerTransition,
       overlayConfig: ctrl.overlayConfig,
+      countdownConfig: ctrl.countdownConfig,
+      tickerConfig: ctrl.tickerConfig,
       imageOverlay: ctrl.imageOverlay,
       overlayLayers: ctrl.overlayLayers,
       overlayVideoControllerFor: ctrl.overlayVideoControllerFor,
@@ -513,6 +518,20 @@ class _DirectorViewState extends State<_DirectorView> {
                                   (ctrl.showPautaPanel &&
                                       ctrl.sideTab == DirectorSideTab.rotulo),
                               onTap: ctrl.openRotuloTab,
+                            ),
+                            const SizedBox(width: 7),
+                            _ActionChip(
+                              icon: Icons.timer_rounded,
+                              label: ctrl.countdownConfig.isVisible
+                                  ? 'RELOJ ${ctrl.countdownConfig.clockLabel}'
+                                  : ctrl.tickerConfig.isVisible
+                                      ? 'TV (ON)'
+                                      : 'RELOJ / TV',
+                              color: const Color(0xFFF59E0B),
+                              highlighted: ctrl.activeTvExtrasCount > 0 ||
+                                  (ctrl.showPautaPanel &&
+                                      ctrl.sideTab == DirectorSideTab.tv),
+                              onTap: ctrl.openTvExtrasTab,
                             ),
                             const SizedBox(width: 7),
                             AudioVuMeter(

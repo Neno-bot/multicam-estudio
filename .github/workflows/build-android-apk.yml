@@ -245,8 +245,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.1.0 (Capas Guardadas + PiP + Pantalla Dividida 2 CAM + Transición Stinger Logo)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Guardado permanente de tus Capas/Overlays y Marca de Agua, Planos Multicámara de Estudio (NORMAL / PiP diapositiva+cámara en esquina / Pantalla Dividida 2 CAM) y Transición Stinger con tu Logo, todo 100% fuera del cuadro en vivo." \
+              --title "NenoCam Studio v2.2.0 (Cuenta Regresiva + Cintillo Ticker TV + Claves RTMP y Pauta Guardadas)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Cuenta regresiva animada de inicio (con regreso automático a cámara), Cintillo Deslizante estilo TV con banco de anuncios guardados, Perfiles de Claves RTMP guardadas en 1 toque (YouTube/Facebook) y guardado permanente de tu Pauta de Imágenes y Videos." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -256,7 +256,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.1.0 (Capas Guardadas + PiP + Pantalla Dividida 2 CAM + Transición Stinger Logo)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Guardado permanente de tus Capas/Overlays y Marca de Agua, Planos Multicámara de Estudio (NORMAL / PiP diapositiva+cámara en esquina / Pantalla Dividida 2 CAM) y Transición Stinger con tu Logo, todo 100% fuera del cuadro en vivo." \
+              --title "NenoCam Studio v2.2.0 (Cuenta Regresiva + Cintillo Ticker TV + Claves RTMP y Pauta Guardadas)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Cuenta regresiva animada de inicio (con regreso automático a cámara), Cintillo Deslizante estilo TV con banco de anuncios guardados, Perfiles de Claves RTMP guardadas en 1 toque (YouTube/Facebook) y guardado permanente de tu Pauta de Imágenes y Videos." \
               --latest
           fi

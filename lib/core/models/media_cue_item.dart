@@ -37,4 +37,34 @@ class MediaCueItem {
       imagePlacement: imagePlacement ?? this.imagePlacement,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'filePath': filePath,
+        'type': type.name,
+        'imagePlacement': imagePlacement.name,
+      };
+
+  factory MediaCueItem.fromJson(Map<String, dynamic> json) {
+    final rawType = json['type'] as String?;
+    final type = rawType == MediaCueType.video.name
+        ? MediaCueType.video
+        : MediaCueType.image;
+    final rawPlacement = json['imagePlacement'] as String?;
+    ImageOverlayPlacement placement = ImageOverlayPlacement.fullscreenSlide;
+    for (final p in ImageOverlayPlacement.values) {
+      if (p.name == rawPlacement) {
+        placement = p;
+        break;
+      }
+    }
+    return MediaCueItem(
+      id: (json['id'] as String?) ?? '',
+      label: (json['label'] as String?) ?? 'MEDIA',
+      filePath: (json['filePath'] as String?) ?? '',
+      type: type,
+      imagePlacement: placement,
+    );
+  }
 }

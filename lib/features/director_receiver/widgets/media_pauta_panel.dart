@@ -6,13 +6,15 @@ import 'package:provider/provider.dart';
 import '../../../core/models/media_cue_item.dart';
 import '../../../core/models/media_overlay_config.dart';
 import '../director_controller.dart';
+import 'broadcast_extras_panel.dart';
 import 'lower_third_panel.dart';
 import 'overlay_layers_panel.dart';
 
-/// Columna derecha con 3 pestañas independientes fuera del monitor EN VIVO:
-/// - PAUTA: dos cuadros separados y deslizables (IMÁGENES arriba + VIDEOS abajo)
-/// - CAPAS: Downstream Keyer independiente (Marca de Agua fija + Plantillas PNG/GIF/WebM)
-/// - RÓTULO: Editor de título/subtítulo en vivo sin tapar el monitor
+/// Columna derecha con 4 pestañas independientes fuera del monitor EN VIVO:
+/// - PAUTA: dos cuadros separados y deslizables (IMÁGENES arriba + VIDEOS abajo, guardados permanentemente)
+/// - CAPAS: Downstream Keyer independiente (Marca de Agua fija + Plantillas PNG/GIF/WebM guardadas)
+/// - RÓTULO: Banco de rótulos favoritos en 1 toque sin tapar el monitor
+/// - TV: Cuenta regresiva de inicio + Cintillo deslizante (Ticker de anuncios)
 class MediaPautaPanel extends StatelessWidget {
   const MediaPautaPanel({super.key});
 
@@ -24,7 +26,7 @@ class MediaPautaPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Selector superior de pestaña: PAUTA | CAPAS | RÓTULO
+        // Selector superior de pestaña: PAUTA | CAPAS | RÓTULO | TV
         Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
@@ -44,7 +46,7 @@ class MediaPautaPanel extends StatelessWidget {
                   onTap: () => ctrl.setSideTab(DirectorSideTab.pauta),
                 ),
               ),
-              const SizedBox(width: 3),
+              const SizedBox(width: 2.5),
               Expanded(
                 child: _SideTabPill(
                   icon: Icons.layers_rounded,
@@ -56,7 +58,7 @@ class MediaPautaPanel extends StatelessWidget {
                   onTap: () => ctrl.setSideTab(DirectorSideTab.overlays),
                 ),
               ),
-              const SizedBox(width: 3),
+              const SizedBox(width: 2.5),
               Expanded(
                 child: _SideTabPill(
                   icon: Icons.subtitles_rounded,
@@ -66,6 +68,18 @@ class MediaPautaPanel extends StatelessWidget {
                   selected: sideTab == DirectorSideTab.rotulo,
                   accentColor: const Color(0xFFEF4444),
                   onTap: () => ctrl.setSideTab(DirectorSideTab.rotulo),
+                ),
+              ),
+              const SizedBox(width: 2.5),
+              Expanded(
+                child: _SideTabPill(
+                  icon: Icons.timer_rounded,
+                  label: 'TV',
+                  badgeCount: ctrl.activeTvExtrasCount,
+                  badgeLive: ctrl.activeTvExtrasCount > 0,
+                  selected: sideTab == DirectorSideTab.tv,
+                  accentColor: const Color(0xFFF59E0B),
+                  onTap: () => ctrl.setSideTab(DirectorSideTab.tv),
                 ),
               ),
             ],
@@ -78,7 +92,9 @@ class MediaPautaPanel extends StatelessWidget {
               ? const OverlayLayersPanel()
               : sideTab == DirectorSideTab.rotulo
                   ? const LowerThirdPanel()
-                  : Column(
+                  : sideTab == DirectorSideTab.tv
+                      ? const BroadcastExtrasPanel()
+                      : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
@@ -154,7 +170,7 @@ class _SideTabPill extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(6),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(6),
             border: Border.all(
@@ -166,24 +182,24 @@ class _SideTabPill extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                size: 12.5,
+                size: 11.5,
                 color: selected ? Colors.white : Colors.white60,
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 3),
               Flexible(
                 child: Text(
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 9.5,
+                    fontSize: 8.8,
                     fontWeight: FontWeight.w800,
                     color: selected ? Colors.white : Colors.white60,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.3,
                   ),
                 ),
               ),
               if (badgeCount > 0) ...[
-                const SizedBox(width: 4),
+                const SizedBox(width: 3),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 4,
