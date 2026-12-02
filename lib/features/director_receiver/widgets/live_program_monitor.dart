@@ -999,94 +999,320 @@ class _CountdownBroadcastCard extends StatelessWidget {
     required this.canvasWidth,
   });
 
-  Color _accentFor(LowerThirdStyle style) {
+  List<Color> _accentGradient(LowerThirdStyle style) {
     switch (style) {
       case LowerThirdStyle.classicRed:
-        return const Color(0xFFEF4444);
+        return const [Color(0xFFEF4444), Color(0xFFF43F5E)];
       case LowerThirdStyle.broadcastBlue:
-        return const Color(0xFF3B82F6);
+        return const [Color(0xFF3B82F6), Color(0xFF06B6D4)];
       case LowerThirdStyle.ministryGold:
-        return const Color(0xFFF59E0B);
+        return const [Color(0xFFF59E0B), Color(0xFFFDE047)];
       case LowerThirdStyle.minimalGlass:
-        return Colors.white;
+        return const [Color(0xFFFFFFFF), Color(0xFFCBD5E1)];
     }
   }
 
+  Color _accentColor(LowerThirdStyle style) => _accentGradient(style).first;
+
+  Color _accentGlow(LowerThirdStyle style) => _accentGradient(style).last;
+
   @override
   Widget build(BuildContext context) {
-    final accent = _accentFor(config.style);
-    final clockSize = (canvasWidth * 0.105).clamp(24.0, 64.0);
-    final headlineSize = (canvasWidth * 0.025).clamp(8.5, 16.0);
-    final padH = (canvasWidth * 0.045).clamp(14.0, 32.0);
-    final padV = (canvasWidth * 0.026).clamp(8.0, 18.0);
-    final barW = (canvasWidth * 0.34).clamp(110.0, 260.0);
+    final accent = _accentColor(config.style);
+    final glow = _accentGlow(config.style);
+    final grad = _accentGradient(config.style);
 
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A0F1C).withAlpha(222),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent.withAlpha(200), width: 1.8),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(190),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
+    final safe = config.remainingSeconds < 0 ? 0 : config.remainingSeconds;
+    final minsStr = (safe ~/ 60).toString().padLeft(2, '0');
+    final secsStr = (safe % 60).toString().padLeft(2, '0');
+    final colonBright = !config.isRunning || (safe % 2 == 0);
+
+    final digitSize = (canvasWidth * 0.088).clamp(22.0, 56.0);
+    final headlineSize = (canvasWidth * 0.021).clamp(7.5, 13.5);
+    final unitSize = (canvasWidth * 0.015).clamp(6.0, 9.5);
+    final padH = (canvasWidth * 0.036).clamp(12.0, 26.0);
+    final padV = (canvasWidth * 0.024).clamp(8.0, 18.0);
+    final tileW = (canvasWidth * 0.145).clamp(44.0, 96.0);
+    final tileH = (canvasWidth * 0.125).clamp(38.0, 84.0);
+    final barW = tileW * 2 + (canvasWidth * 0.045).clamp(14.0, 28.0);
+    final barH = (canvasWidth * 0.0085).clamp(3.0, 5.5);
+
+    Widget buildDigitTile(String digits, String unit, {required bool animate}) {
+      final textWidget = Text(
+        digits,
+        key: ValueKey('${unit}_$digits'),
+        style: TextStyle(
+          fontSize: digitSize,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 1.2,
+          color: Colors.white,
+          height: 1.0,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          shadows: [
+            Shadow(
+              color: glow.withAlpha(110),
+              blurRadius: 12,
+            ),
+          ],
+        ),
+      );
+
+      return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: (headlineSize * 0.55).clamp(5.0, 9.0),
-                height: (headlineSize * 0.55).clamp(5.0, 9.0),
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                ),
+          Container(
+            width: tileW,
+            height: tileH,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  const Color(0xFF1D263A).withAlpha(235),
+                  const Color(0xFF0D1322).withAlpha(245),
+                ],
               ),
-              const SizedBox(width: 6),
-              Text(
-                config.headline.toUpperCase(),
-                style: TextStyle(
-                  fontSize: headlineSize,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.4,
-                  color: Colors.white.withAlpha(235),
-                ),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: Colors.white.withAlpha(36),
+                width: 1.0,
               ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            config.clockLabel,
-            style: TextStyle(
-              fontSize: clockSize,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 2.0,
-              color: Colors.white,
-              height: 1.05,
-              fontFeatures: const [FontFeature.tabularFigures()],
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withAlpha(130),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Brillo superior sutil estilo cristal
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: tileH * 0.45,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.white.withAlpha(22),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                // Línea central sutil estilo reloj flip moderno
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    height: 1,
+                    color: Colors.black.withAlpha(90),
+                  ),
+                ),
+                animate
+                    ? AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.92, end: 1.0)
+                                .animate(anim),
+                            child: child,
+                          ),
+                        ),
+                        child: textWidget,
+                      )
+                    : textWidget,
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: SizedBox(
-              width: barW,
-              height: (canvasWidth * 0.008).clamp(3.0, 5.5),
-              child: LinearProgressIndicator(
-                value: config.progress,
-                backgroundColor: Colors.white12,
-                valueColor: AlwaysStoppedAnimation<Color>(accent),
-              ),
+          const SizedBox(height: 3),
+          Text(
+            unit,
+            style: TextStyle(
+              fontSize: unitSize,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.3,
+              color: Colors.white.withAlpha(165),
             ),
           ),
         ],
+      );
+    }
+
+    return RepaintBoundary(
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              const Color(0xFF0A0F1D).withAlpha(232),
+              const Color(0xFF111827).withAlpha(224),
+              const Color(0xFF080C17).withAlpha(238),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: accent.withAlpha(155),
+            width: 1.4,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withAlpha(195),
+              blurRadius: 26,
+              offset: const Offset(0, 10),
+            ),
+            BoxShadow(
+              color: glow.withAlpha(55),
+              blurRadius: 24,
+              spreadRadius: -2,
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Cápsula superior moderna con degradado suave y punto luminoso
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: (canvasWidth * 0.024).clamp(8.0, 16.0),
+                vertical: (canvasWidth * 0.007).clamp(2.5, 5.0),
+              ),
+              decoration: BoxDecoration(
+                color: accent.withAlpha(38),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: accent.withAlpha(135),
+                  width: 1.0,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    width: (headlineSize * 0.52).clamp(5.0, 8.0),
+                    height: (headlineSize * 0.52).clamp(5.0, 8.0),
+                    decoration: BoxDecoration(
+                      color: colonBright ? glow : accent.withAlpha(120),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: glow.withAlpha(160),
+                          blurRadius: 6,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    config.headline.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: headlineSize,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.8,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: (canvasWidth * 0.018).clamp(6.0, 12.0)),
+
+            // Reloj moderno dividido en tarjetas de cristal (MIN : SEG)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                buildDigitTile(minsStr, 'MIN', animate: false),
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: (canvasWidth * 0.012).clamp(4.0, 8.0),
+                    right: (canvasWidth * 0.012).clamp(4.0, 8.0),
+                    top: tileH * 0.24,
+                  ),
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 280),
+                    opacity: colonBright ? 1.0 : 0.35,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: (digitSize * 0.14).clamp(4.0, 7.5),
+                          height: (digitSize * 0.14).clamp(4.0, 7.5),
+                          decoration: BoxDecoration(
+                            color: glow,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: glow.withAlpha(170),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: (digitSize * 0.24).clamp(6.0, 12.0)),
+                        Container(
+                          width: (digitSize * 0.14).clamp(4.0, 7.5),
+                          height: (digitSize * 0.14).clamp(4.0, 7.5),
+                          decoration: BoxDecoration(
+                            color: glow,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: glow.withAlpha(170),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                buildDigitTile(secsStr, 'SEG', animate: true),
+              ],
+            ),
+            SizedBox(height: (canvasWidth * 0.016).clamp(5.0, 10.0)),
+
+            // Barra de progreso degradada con brillo en el extremo
+            Container(
+              width: barW,
+              height: barH,
+              decoration: BoxDecoration(
+                color: Colors.white.withAlpha(20),
+                borderRadius: BorderRadius.circular(barH),
+              ),
+              clipBehavior: Clip.antiAlias,
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: config.progress,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: grad),
+                    borderRadius: BorderRadius.circular(barH),
+                    boxShadow: [
+                      BoxShadow(
+                        color: glow.withAlpha(160),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
