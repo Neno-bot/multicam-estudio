@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/constants/network_constants.dart';
+import '../../core/models/audio_mixer_config.dart';
 import '../../core/models/broadcast_extras_config.dart';
 import '../../core/models/camera_node.dart';
 import '../../core/models/media_cue_item.dart';
@@ -18,19 +19,22 @@ import '../../core/models/overlay_config.dart';
 import '../../core/models/overlay_layer_item.dart';
 import '../../core/models/signaling_message.dart';
 import '../../core/models/video_quality_profile.dart';
+import '../../core/models/virtual_set_config.dart';
 import '../../services/discovery/local_discovery_service.dart';
 import '../../services/recording/gallery_recorder_service.dart';
 import '../../services/recording/program_recorder_service.dart';
 import '../../services/signaling/director_signaling_server.dart';
+import '../../services/storage/audio_mixer_store.dart';
 import '../../services/storage/broadcast_extras_store.dart';
 import '../../services/storage/lower_third_preset_store.dart';
 import '../../services/storage/media_pauta_store.dart';
 import '../../services/storage/overlay_layers_store.dart';
 import '../../services/storage/rtmp_profile_store.dart';
+import '../../services/storage/virtual_set_store.dart';
 import '../../services/streaming/rtmp_stream_service.dart';
 import '../../services/webrtc/director_webrtc_service.dart';
 
-enum DirectorSideTab { pauta, overlays, rotulo, tv }
+enum DirectorSideTab { pauta, overlays, rotulo, tv, mixer, virtualSet }
 
 class DirectorController extends ChangeNotifier {
   final LocalDiscoveryService _discovery = LocalDiscoveryService();
@@ -44,6 +48,8 @@ class DirectorController extends ChangeNotifier {
   final MediaPautaStore _pautaStore = MediaPautaStore();
   final BroadcastExtrasStore _extrasStore = BroadcastExtrasStore();
   final RtmpProfileStore _rtmpProfileStore = RtmpProfileStore();
+  final AudioMixerStore _audioMixerStore = AudioMixerStore();
+  final VirtualSetStore _virtualSetStore = VirtualSetStore();
   final ImagePicker _imagePicker = ImagePicker();
   final Uuid _uuid = const Uuid();
 
@@ -88,6 +94,14 @@ class DirectorController extends ChangeNotifier {
   TickerConfig _tickerConfig =
       TickerConfig(messages: TickerConfig.defaultMessages());
   List<SavedRtmpProfile> _savedRtmpProfiles = const [];
+
+  // v2.3: Mezclador de Audio interno opcional (sin tocar Consola USB-C) + Escenario Virtual 3D
+  AudioMixerConfig _audioMixerConfig = const AudioMixerConfig();
+  List<AudioTrackItem> _audioTracks = const [];
+  VirtualSetConfig _virtualSetConfig = const VirtualSetConfig();
+  List<CustomVirtualSetItem> _customVirtualSets = const [];
+  VideoPlayerController? _virtualSetVideoController;
+  String? _loadedVirtualSetVideoPath;
 
   // v1.3-v1.4: Bandeja de Pauta Switcher (Múltiples imágenes + videos a la palma de la mano)
   final List<MediaCueItem> _mediaCues = [];
@@ -153,6 +167,21 @@ class DirectorController extends ChangeNotifier {
   TickerConfig get tickerConfig => _tickerConfig;
   List<SavedRtmpProfile> get savedRtmpProfiles =>
       List.unmodifiable(_savedRtmpProfiles);
+  AudioMixerConfig get audioMixerConfig => _audioMixerConfig;
+  List<AudioTrackItem> get audioTracks => List.unmodifiable(_audioTracks);
+  VirtualSetConfig get virtualSetConfig => _virtualSetConfig;
+  List<CustomVirtualSetItem> get customVirtualSets =>
+      List.unmodifiable(_customVirtualSets);
+  CustomVirtualSetItem? get activeCustomVirtualSet {
+    final id = _virtualSetConfig.customSetId;
+    if (id == null) return null;
+    for (final s in _customVirtualSets) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+  VideoPlayerController? get virtualSetVideoController =>
+      _virtualSetVideoController;
   int get activeTvExtrasCount =>
       (_countdownConfig.isVisible ? 1 : 0) +
       (_tickerConfig.isVisible && _tickerConfig.hasActiveText ? 1 : 0);
@@ -257,6 +286,8 @@ class DirectorController extends ChangeNotifier {
     await _loadSavedPauta();
     await _loadSavedBroadcastExtras();
     await _loadSavedRtmpProfiles();
+    await _loadSavedAudioMixer();
+    await _loadSavedVirtualSets();
     await refreshDirectorAudioRouting();
     _startTelemetryPolling();
     _isRunning = true;
@@ -545,6 +576,427 @@ class DirectorController extends ChangeNotifier {
       _showPautaPanel = true;
     }
     _safeNotify();
+  }
+
+  void openMixerTab() {
+    if (_showPautaPanel && _sideTab == DirectorSideTab.mixer) {
+      _showPautaPanel = false;
+    } else {
+      _sideTab = DirectorSideTab.mixer;
+      _showPautaPanel = true;
+    }
+    _safeNotify();
+  }
+
+  void openVirtualSetTab() {
+    if (_showPautaPanel && _sideTab == DirectorSideTab.virtualSet) {
+      _showPautaPanel = false;
+    } else {
+      _sideTab = DirectorSideTab.virtualSet;
+      _showPautaPanel = true;
+    }
+    _safeNotify();
+  }
+
+  // ---- v2.3: MEZCLADOR DE AUDIO INTERNO OPCIONAL (MICRO INALÁMBRICO + MÚSICA DE FONDO) ----
+  // Cuando está apagado, el audio de tu Consola USB-C pasa 100% directo sin tocar nada.
+
+  Future<void> _loadSavedAudioMixer() async {
+    final bank = await _audioMixerStore.load();
+    if (_isDisposed) return;
+    _audioTracks = bank.tracks;
+    _audioMixerConfig = _audioMixerConfig.copyWith(
+      isEnabled: false, // Siempre inicia en bypass para respetar la Consola USB-C
+      micGain: bank.micGain,
+      musicGain: bank.musicGain,
+      autoDucking: bank.autoDucking,
+      loopEnabled: bank.loopEnabled,
+    );
+    _syncNativeAudioMixer();
+    _safeNotify();
+  }
+
+  void _syncNativeAudioMixer() {
+    _rtmpService.setAudioMixerConfig(
+      enabled: _audioMixerConfig.isEnabled,
+      micGain: _audioMixerConfig.micGain,
+      micMuted: _audioMixerConfig.micMuted,
+      musicGain: _audioMixerConfig.musicGain,
+      musicMuted: _audioMixerConfig.musicMuted,
+      autoDucking: _audioMixerConfig.autoDucking,
+      monitorLocally: _audioMixerConfig.monitorLocally,
+      loopEnabled: _audioMixerConfig.loopEnabled,
+    );
+  }
+
+  Future<void> _persistAudioMixer() async {
+    await _audioMixerStore.save(
+      tracks: _audioTracks,
+      config: _audioMixerConfig,
+    );
+  }
+
+  Future<void> setAudioMixerEnabled(bool enabled) async {
+    if (!enabled) {
+      await _rtmpService.stopAudioTrack();
+      _audioMixerConfig = _audioMixerConfig.copyWith(
+        isEnabled: false,
+        isPlaying: false,
+      );
+    } else {
+      _audioMixerConfig = _audioMixerConfig.copyWith(isEnabled: true);
+    }
+    _syncNativeAudioMixer();
+    _safeNotify();
+  }
+
+  void setMixerMicGain(double gain) {
+    _audioMixerConfig =
+        _audioMixerConfig.copyWith(micGain: gain.clamp(0.0, 1.8));
+    _syncNativeAudioMixer();
+    _safeNotify();
+    _persistAudioMixer();
+  }
+
+  void setMixerMicMuted(bool muted) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(micMuted: muted);
+    _syncNativeAudioMixer();
+    _safeNotify();
+  }
+
+  void setMixerMusicGain(double gain) {
+    _audioMixerConfig =
+        _audioMixerConfig.copyWith(musicGain: gain.clamp(0.0, 1.0));
+    _syncNativeAudioMixer();
+    _safeNotify();
+    _persistAudioMixer();
+  }
+
+  void setMixerMusicMuted(bool muted) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(musicMuted: muted);
+    _syncNativeAudioMixer();
+    _safeNotify();
+  }
+
+  void setMixerAutoDucking(bool enabled) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(autoDucking: enabled);
+    _syncNativeAudioMixer();
+    _safeNotify();
+    _persistAudioMixer();
+  }
+
+  void setMixerMonitorLocally(bool enabled) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(monitorLocally: enabled);
+    _syncNativeAudioMixer();
+    _safeNotify();
+  }
+
+  void setMixerLoopEnabled(bool enabled) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(loopEnabled: enabled);
+    _syncNativeAudioMixer();
+    _safeNotify();
+    _persistAudioMixer();
+  }
+
+  /// Sube audios de fondo (MP3 / WAV / M4A / AAC / OGG) usando FileType.any para One UI 7
+  Future<void> addBackgroundAudioTracks() async {
+    setBroadcastFreeze(true);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        allowMultiple: true,
+      );
+      if (result == null || result.files.isEmpty || _isDisposed) return;
+
+      final updated = List<AudioTrackItem>.from(_audioTracks);
+      int added = 0;
+      for (final f in result.files) {
+        final path = f.path;
+        if (path == null || path.isEmpty) continue;
+        final lower = path.toLowerCase();
+        if (lower.endsWith('.mp3') ||
+            lower.endsWith('.m4a') ||
+            lower.endsWith('.wav') ||
+            lower.endsWith('.aac') ||
+            lower.endsWith('.ogg') ||
+            lower.endsWith('.flac')) {
+          final id = _uuid.v4();
+          final savedPath =
+              await _audioMixerStore.persistTrackFile(path, 'aud_$id');
+          if (_isDisposed) return;
+          final rawName = f.name.trim();
+          final dotIdx = rawName.lastIndexOf('.');
+          final cleanName =
+              dotIdx > 0 ? rawName.substring(0, dotIdx) : rawName;
+          updated.add(
+            AudioTrackItem(
+              id: id,
+              name: cleanName.isNotEmpty ? cleanName : 'Audio ${updated.length + 1}',
+              filePath: savedPath,
+            ),
+          );
+          added++;
+        }
+      }
+      if (added == 0) {
+        _lastError = 'Elige archivos de audio MP3, M4A, WAV o AAC.';
+      } else {
+        _audioTracks = updated;
+        await _persistAudioMixer();
+      }
+      _sideTab = DirectorSideTab.mixer;
+      _showPautaPanel = true;
+      _safeNotify();
+    } catch (e) {
+      _lastError = 'No se pudo cargar el audio: $e';
+      _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
+    }
+  }
+
+  Future<void> toggleAudioTrackPlayback(String trackId) async {
+    AudioTrackItem? target;
+    for (final t in _audioTracks) {
+      if (t.id == trackId) {
+        target = t;
+        break;
+      }
+    }
+    if (target == null) return;
+
+    if (_audioMixerConfig.isPlaying &&
+        _audioMixerConfig.activeTrackId == trackId) {
+      await stopBackgroundAudio();
+      return;
+    }
+
+    _audioMixerConfig = _audioMixerConfig.copyWith(
+      isEnabled: true,
+      activeTrackId: trackId,
+      isPlaying: true,
+    );
+    _syncNativeAudioMixer();
+    await _rtmpService.playAudioTrack(target.filePath);
+    _safeNotify();
+  }
+
+  Future<void> stopBackgroundAudio() async {
+    await _rtmpService.stopAudioTrack();
+    _audioMixerConfig = _audioMixerConfig.copyWith(isPlaying: false);
+    _safeNotify();
+  }
+
+  Future<void> removeAudioTrack(String trackId) async {
+    String? removedPath;
+    for (final t in _audioTracks) {
+      if (t.id == trackId) {
+        removedPath = t.filePath;
+        break;
+      }
+    }
+    if (_audioMixerConfig.activeTrackId == trackId) {
+      await _rtmpService.stopAudioTrack();
+      _audioMixerConfig = _audioMixerConfig.copyWith(
+        isPlaying: false,
+        clearActiveTrack: true,
+      );
+    }
+    _audioTracks = _audioTracks.where((t) => t.id != trackId).toList();
+    _safeNotify();
+    await _audioMixerStore.deletePersistedTrack(removedPath);
+    await _persistAudioMixer();
+  }
+
+  // ---- v2.3: ESCENARIO VIRTUAL 3D REALISTA (MÓDULO INDEPENDIENTE SIN AFECTAR GRABACIÓN) ----
+
+  Future<void> _loadSavedVirtualSets() async {
+    final loaded = await _virtualSetStore.loadSets();
+    if (_isDisposed) return;
+    _customVirtualSets = loaded;
+    _safeNotify();
+  }
+
+  Future<void> setVirtualSetEnabled(bool enabled) async {
+    _virtualSetConfig = _virtualSetConfig.copyWith(isEnabled: enabled);
+    if (!enabled) {
+      await _disposeVirtualSetVideo();
+    } else {
+      await _ensureCustomVirtualSetVideoIfNeeded();
+    }
+    _safeNotify();
+  }
+
+  Future<void> selectBuiltInVirtualSet(BuiltInVirtualSet set) async {
+    await _disposeVirtualSetVideo();
+    _virtualSetConfig = _virtualSetConfig.copyWith(
+      isEnabled: true,
+      builtInSet: set,
+      clearCustomSet: true,
+    );
+    _safeNotify();
+  }
+
+  Future<void> selectCustomVirtualSet(String setId) async {
+    _virtualSetConfig = _virtualSetConfig.copyWith(
+      isEnabled: true,
+      customSetId: setId,
+    );
+    await _ensureCustomVirtualSetVideoIfNeeded();
+    _safeNotify();
+  }
+
+  void setVirtualSetCameraMode(VirtualSetCameraMode mode) {
+    _virtualSetConfig = _virtualSetConfig.copyWith(cameraMode: mode);
+    _safeNotify();
+  }
+
+  void setVirtualSetMotion(VirtualSetMotion motion) {
+    _virtualSetConfig = _virtualSetConfig.copyWith(motion: motion);
+    _safeNotify();
+  }
+
+  void setVirtualSetSpotlights(bool enabled) {
+    _virtualSetConfig = _virtualSetConfig.copyWith(spotlightsEnabled: enabled);
+    _safeNotify();
+  }
+
+  void setVirtualSetParticles(bool enabled) {
+    _virtualSetConfig = _virtualSetConfig.copyWith(particlesEnabled: enabled);
+    _safeNotify();
+  }
+
+  void setVirtualSetLightIntensity(double intensity) {
+    _virtualSetConfig =
+        _virtualSetConfig.copyWith(lightIntensity: intensity.clamp(0.2, 1.0));
+    _safeNotify();
+  }
+
+  Future<void> addCustomVirtualSetImage() async {
+    setBroadcastFreeze(true);
+    try {
+      final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
+      if (picked == null || _isDisposed) return;
+      final id = _uuid.v4();
+      final savedPath = await _virtualSetStore.persistFile(
+        picked.path,
+        'set_$id',
+        isVideo: false,
+      );
+      if (_isDisposed) return;
+      final rawName = picked.name.trim();
+      final dotIdx = rawName.lastIndexOf('.');
+      final cleanName = dotIdx > 0 ? rawName.substring(0, dotIdx) : rawName;
+      final item = CustomVirtualSetItem(
+        id: id,
+        name: cleanName.isNotEmpty ? cleanName : 'Set ${_customVirtualSets.length + 1}',
+        filePath: savedPath,
+        isVideo: false,
+      );
+      _customVirtualSets = [item, ..._customVirtualSets];
+      await _virtualSetStore.saveSets(_customVirtualSets);
+      await selectCustomVirtualSet(item.id);
+    } catch (e) {
+      _lastError = 'No se pudo cargar el escenario: $e';
+      _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
+    }
+  }
+
+  Future<void> addCustomVirtualSetVideo() async {
+    setBroadcastFreeze(true);
+    try {
+      final picked = await _imagePicker.pickVideo(source: ImageSource.gallery);
+      if (picked == null || _isDisposed) return;
+      final id = _uuid.v4();
+      final savedPath = await _virtualSetStore.persistFile(
+        picked.path,
+        'setv_$id',
+        isVideo: true,
+      );
+      if (_isDisposed) return;
+      final rawName = picked.name.trim();
+      final dotIdx = rawName.lastIndexOf('.');
+      final cleanName = dotIdx > 0 ? rawName.substring(0, dotIdx) : rawName;
+      final item = CustomVirtualSetItem(
+        id: id,
+        name: cleanName.isNotEmpty ? cleanName : 'Set Video ${_customVirtualSets.length + 1}',
+        filePath: savedPath,
+        isVideo: true,
+      );
+      _customVirtualSets = [item, ..._customVirtualSets];
+      await _virtualSetStore.saveSets(_customVirtualSets);
+      await selectCustomVirtualSet(item.id);
+    } catch (e) {
+      _lastError = 'No se pudo cargar el video de escenario: $e';
+      _safeNotify();
+    } finally {
+      setBroadcastFreeze(false);
+      refreshDirectorAudioRouting();
+    }
+  }
+
+  Future<void> removeCustomVirtualSet(String setId) async {
+    String? removedPath;
+    for (final s in _customVirtualSets) {
+      if (s.id == setId) {
+        removedPath = s.filePath;
+        break;
+      }
+    }
+    if (_virtualSetConfig.customSetId == setId) {
+      await _disposeVirtualSetVideo();
+      _virtualSetConfig = _virtualSetConfig.copyWith(clearCustomSet: true);
+    }
+    _customVirtualSets =
+        _customVirtualSets.where((s) => s.id != setId).toList();
+    _safeNotify();
+    await _virtualSetStore.deletePersistedFile(removedPath);
+    await _virtualSetStore.saveSets(_customVirtualSets);
+  }
+
+  Future<void> _ensureCustomVirtualSetVideoIfNeeded() async {
+    final custom = activeCustomVirtualSet;
+    if (!_virtualSetConfig.isEnabled || custom == null || !custom.isVideo) {
+      await _disposeVirtualSetVideo();
+      return;
+    }
+    if (_loadedVirtualSetVideoPath == custom.filePath &&
+        _virtualSetVideoController != null) {
+      return;
+    }
+    await _disposeVirtualSetVideo();
+    try {
+      final vc = VideoPlayerController.file(
+        File(custom.filePath),
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+      );
+      await vc.initialize();
+      if (_isDisposed) {
+        await vc.dispose();
+        return;
+      }
+      await vc.setLooping(true);
+      await vc.setVolume(0.0); // Nunca interfiere con el audio en vivo
+      await vc.play();
+      _virtualSetVideoController = vc;
+      _loadedVirtualSetVideoPath = custom.filePath;
+      _safeNotify();
+    } catch (e) {
+      _lastError = 'No se pudo reproducir el video de escenario: $e';
+      _safeNotify();
+    }
+  }
+
+  Future<void> _disposeVirtualSetVideo() async {
+    _loadedVirtualSetVideoPath = null;
+    final old = _virtualSetVideoController;
+    _virtualSetVideoController = null;
+    await old?.pause();
+    await old?.dispose();
   }
 
   // ---- v2.2: CUENTA REGRESIVA DE INICIO ("INICIAMOS EN 05:00") ----
@@ -2127,6 +2579,8 @@ class DirectorController extends ChangeNotifier {
       _galleryRecorder.stopRecording();
     }
     _disposeLocalVideo();
+    _disposeVirtualSetVideo();
+    _rtmpService.stopAudioTrack();
     for (final vc in _overlayVideoControllers.values) {
       vc.dispose();
     }

@@ -70,6 +70,45 @@ class RtmpStreamService {
     return _audioMeter!;
   }
 
+  /// Configura el Mezclador de Audio interno opcional (cuando enabled=false hace bypass 100% para Consola USB-C)
+  Future<void> setAudioMixerConfig({
+    bool? enabled,
+    double? micGain,
+    bool? micMuted,
+    double? musicGain,
+    bool? musicMuted,
+    bool? autoDucking,
+    bool? monitorLocally,
+    bool? loopEnabled,
+  }) async {
+    try {
+      await _methodChannel.invokeMethod<dynamic>('setAudioMixerConfig', {
+        if (enabled != null) 'enabled': enabled,
+        if (micGain != null) 'micGain': micGain,
+        if (micMuted != null) 'micMuted': micMuted,
+        if (musicGain != null) 'musicGain': musicGain,
+        if (musicMuted != null) 'musicMuted': musicMuted,
+        if (autoDucking != null) 'autoDucking': autoDucking,
+        if (monitorLocally != null) 'monitorLocally': monitorLocally,
+        if (loopEnabled != null) 'loopEnabled': loopEnabled,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> playAudioTrack(String path) async {
+    try {
+      await _methodChannel.invokeMethod<dynamic>('playAudioTrack', {
+        'path': path,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> stopAudioTrack() async {
+    try {
+      await _methodChannel.invokeMethod<dynamic>('stopAudioTrack');
+    } catch (_) {}
+  }
+
   /// Congela el último cuadro limpio mientras se abre el teclado, un diálogo o la Galería en vivo
   Future<void> setFreezeFrame(bool frozen) async {
     try {

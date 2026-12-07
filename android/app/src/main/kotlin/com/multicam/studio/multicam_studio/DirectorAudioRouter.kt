@@ -277,12 +277,14 @@ object DirectorAudioRouter {
         if (!activeMicSources.contains(mic)) {
             activeMicSources.add(mic)
         }
+        BackgroundAudioDeck.setLiveAudioActive(true)
         startWatchdog(context.applicationContext)
     }
 
     fun unregisterActiveMic(mic: MicrophoneSource) {
         activeMicSources.remove(mic)
         if (activeMicSources.isEmpty()) {
+            BackgroundAudioDeck.setLiveAudioActive(false)
             stopWatchdog()
             if (idleMeterWanted && idleContext != null) {
                 mainHandler.removeCallbacks(restartIdleRunnable)
@@ -434,8 +436,10 @@ object DirectorAudioRouter {
         val mic = MicrophoneSource(sourceType)
         mic.setAudioEffect(object : CustomAudioEffect() {
             override fun process(pcmBuffer: ByteArray): ByteArray {
-                updateLevelFromPcmBytes(pcmBuffer, pcmBuffer.size)
-                return pcmBuffer
+                // Si el Mixer interno está apagado (Consola USB-C), mixIntoLivePcm hace bypass 100% intacto
+                val output = BackgroundAudioDeck.mixIntoLivePcm(pcmBuffer)
+                updateLevelFromPcmBytes(output, output.size)
+                return output
             }
         })
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && preferred != null) {
@@ -458,6 +462,7 @@ object DirectorAudioRouter {
         for ((sampleRate, stereo, bitrate) in attempts) {
             try {
                 if (stream.prepareAudio(sampleRate, stereo, bitrate, false, false)) {
+                    BackgroundAudioDeck.updateLiveStreamFormat(sampleRate, stereo)
                     return true
                 }
             } catch (_: Exception) {

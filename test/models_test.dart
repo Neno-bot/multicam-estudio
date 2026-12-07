@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:multicam_studio/core/models/audio_mixer_config.dart';
 import 'package:multicam_studio/core/models/broadcast_extras_config.dart';
 import 'package:multicam_studio/core/models/media_cue_item.dart';
+import 'package:multicam_studio/core/models/virtual_set_config.dart';
 import 'package:multicam_studio/core/models/media_overlay_config.dart';
 import 'package:multicam_studio/core/models/overlay_config.dart';
 import 'package:multicam_studio/core/models/overlay_layer_item.dart';
@@ -233,6 +235,38 @@ void main() {
       final restoredCue = MediaCueItem.fromJson(cue.toJson());
       expect(restoredCue.id, 'c-1');
       expect(restoredCue.imagePlacement, ImageOverlayPlacement.topLeftLogo);
+    });
+  });
+
+  group('AudioMixer & VirtualSet3D', () {
+    test('mantiene bypass por defecto y serializa pistas de audio y escenarios 3D', () {
+      const mixer = AudioMixerConfig();
+      expect(mixer.isEnabled, false);
+      expect(mixer.autoDucking, true);
+
+      const track = AudioTrackItem(
+        id: 't1',
+        name: 'Adoración Instrumental',
+        filePath: '/tmp/pad.mp3',
+      );
+      final restoredTrack = AudioTrackItem.fromJson(track.toJson());
+      expect(restoredTrack.id, 't1');
+      expect(restoredTrack.name, 'Adoración Instrumental');
+
+      const vset = VirtualSetConfig();
+      expect(vset.isEnabled, false);
+      expect(vset.builtInSet, BuiltInVirtualSet.concertLights);
+      expect(vset.cameraMode, VirtualSetCameraMode.ledCenterScreen);
+
+      const customSet = CustomVirtualSetItem(
+        id: 's1',
+        name: 'Estudio Principal',
+        filePath: '/tmp/set.mp4',
+        isVideo: true,
+      );
+      final restoredSet = CustomVirtualSetItem.fromJson(customSet.toJson());
+      expect(restoredSet.id, 's1');
+      expect(restoredSet.isVideo, true);
     });
   });
 }

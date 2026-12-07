@@ -66,6 +66,7 @@ class MainActivity : FlutterActivity() {
         mainHandler.removeCallbacks(audioMeterTicker)
         audioMeterSink = null
         DirectorAudioRouter.stopIdleMeter(keepWanted = false)
+        BackgroundAudioDeck.stopPlayback()
         ProgramCanvasCapture.detachActivity(this)
         super.onDestroy()
     }
@@ -114,6 +115,39 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "setAudioMixerConfig" -> {
+                        BackgroundAudioDeck.updateConfig(
+                            enabled = call.argument<Boolean>("enabled"),
+                            micGain = call.argument<Double>("micGain")?.toFloat(),
+                            micMuted = call.argument<Boolean>("micMuted"),
+                            musicGain = call.argument<Double>("musicGain")?.toFloat(),
+                            musicMuted = call.argument<Boolean>("musicMuted"),
+                            autoDucking = call.argument<Boolean>("autoDucking"),
+                            monitorLocally = call.argument<Boolean>("monitorLocally"),
+                            loopEnabled = call.argument<Boolean>("loopEnabled"),
+                        )
+                        result.success(BackgroundAudioDeck.getStateSnapshot())
+                    }
+
+                    "playAudioTrack" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.error("INVALID_PATH", "Ruta de audio inválida", null)
+                            return@setMethodCallHandler
+                        }
+                        BackgroundAudioDeck.playTrack(path)
+                        result.success(BackgroundAudioDeck.getStateSnapshot())
+                    }
+
+                    "stopAudioTrack" -> {
+                        BackgroundAudioDeck.stopPlayback()
+                        result.success(BackgroundAudioDeck.getStateSnapshot())
+                    }
+
+                    "getAudioMixerState" -> {
+                        result.success(BackgroundAudioDeck.getStateSnapshot())
+                    }
+
                     "setFreezeFrame" -> {
                         val frozen = call.argument<Boolean>("frozen") ?: false
                         ProgramCanvasCapture.setUiFrozen(frozen)

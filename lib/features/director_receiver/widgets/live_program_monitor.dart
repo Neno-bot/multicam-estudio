@@ -11,7 +11,9 @@ import '../../../core/models/media_overlay_config.dart';
 import '../../../core/models/overlay_config.dart';
 import '../../../core/models/overlay_layer_item.dart';
 import '../../../core/models/stream_stats.dart';
+import '../../../core/models/virtual_set_config.dart';
 import 'broadcast_ticker_bar.dart';
+import 'virtual_set_stage.dart';
 
 typedef CaptureRectCallback = void Function(
   int left,
@@ -37,6 +39,9 @@ class LiveProgramMonitor extends StatefulWidget {
   final OverlayConfig overlayConfig;
   final CountdownConfig countdownConfig;
   final TickerConfig tickerConfig;
+  final VirtualSetConfig virtualSetConfig;
+  final CustomVirtualSetItem? activeCustomVirtualSet;
+  final VideoPlayerController? virtualSetVideoController;
   final ImageOverlayConfig imageOverlay;
   final List<OverlayLayerItem> overlayLayers;
   final VideoPlayerController? Function(String overlayId)?
@@ -77,6 +82,9 @@ class LiveProgramMonitor extends StatefulWidget {
     this.isStingerTransition = false,
     this.countdownConfig = const CountdownConfig(),
     this.tickerConfig = const TickerConfig(),
+    this.virtualSetConfig = const VirtualSetConfig(),
+    this.activeCustomVirtualSet,
+    this.virtualSetVideoController,
     this.overlayLayers = const [],
     this.overlayVideoControllerFor,
     this.watermarkConfig = const WatermarkConfig(),
@@ -182,8 +190,11 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
         widget.imageOverlay.hasImage &&
         widget.imageOverlay.placement != ImageOverlayPlacement.fullscreenSlide;
     final hasFullscreenMedia = hasFullscreenImage || hasVideoFeed;
-    final hasAnyLiveFeed =
-        hasCameraFeed || hasSecondaryCameraFeed || hasVideoFeed || hasFullscreenImage;
+    final hasAnyLiveFeed = hasCameraFeed ||
+        hasSecondaryCameraFeed ||
+        hasVideoFeed ||
+        hasFullscreenImage ||
+        widget.virtualSetConfig.isEnabled;
     final stats = widget.activeCamera?.stats;
 
     // Determinar qué va en la ventanita PiP (si el modo PiP está activo):
@@ -253,77 +264,94 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                   ),
                 );
 
+            Widget buildPrimaryLiveContent() {
+              if (useSplitDual) {
+                return Row(
+                  children: [
+                    Expanded(
+                      flex: hasFullscreenMedia ? 58 : 50,
+                      child: hasFullscreenImage
+                          ? buildFullscreenImageWidget()
+                          : hasVideoFeed
+                              ? _buildVideoLayer(widget.localVideoController!)
+                              : RTCVideoView(
+                                  widget.programRenderer,
+                                  objectFit: RTCVideoViewObjectFit
+                                      .RTCVideoViewObjectFitCover,
+                                ),
+                    ),
+                    Container(
+                      width: 2.0,
+                      color: Colors.white.withAlpha(110),
+                    ),
+                    Expanded(
+                      flex: hasFullscreenMedia ? 42 : 50,
+                      child: RTCVideoView(
+                        hasFullscreenMedia
+                            ? widget.programRenderer
+                            : widget.secondaryRenderer!,
+                        objectFit:
+                            RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              if (hasFullscreenImage) return buildFullscreenImageWidget();
+              if (hasVideoFeed) {
+                return _buildVideoLayer(widget.localVideoController!);
+              }
+              if (hasCameraFeed) {
+                return RTCVideoView(
+                  widget.programRenderer,
+                  objectFit: widget.fillFrame
+                      ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
+                      : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+                );
+              }
+              return const SizedBox.shrink();
+            }
+
+            final hasRealVisualFeed =
+                hasCameraFeed || hasVideoFeed || hasFullscreenImage;
+
             return Stack(
               fit: StackFit.expand,
               children: [
-                // === NIVEL 1 (BASE): Normal | Pantalla Dividida (2 CAM / Media+CAM) | Base de PiP ===
-                if (useSplitDual)
-                  Row(
+                // === NIVEL 1 (BASE): Escenario Virtual 3D (si está ON) o Cámara/Video/Placa directo ===
+                if (widget.virtualSetConfig.isEnabled)
+                  VirtualSetStage(
+                    config: widget.virtualSetConfig,
+                    customSet: widget.activeCustomVirtualSet,
+                    customVideoController: widget.virtualSetVideoController,
+                    hasLiveFeed: hasRealVisualFeed,
+                    liveFeedChild:
+                        hasRealVisualFeed ? buildPrimaryLiveContent() : null,
+                  )
+                else if (hasRealVisualFeed)
+                  buildPrimaryLiveContent()
+                else
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Expanded(
-                        flex: hasFullscreenMedia ? 58 : 50,
-                        child: hasFullscreenImage
-                            ? buildFullscreenImageWidget()
-                            : hasVideoFeed
-                                ? _buildVideoLayer(widget.localVideoController!)
-                                : RTCVideoView(
-                                    widget.programRenderer,
-                                    objectFit: RTCVideoViewObjectFit
-                                        .RTCVideoViewObjectFitCover,
-                                  ),
+                      Icon(
+                        Icons.live_tv_rounded,
+                        size: 46,
+                        color: Colors.grey.shade700,
                       ),
-                      Container(
-                        width: 2.0,
-                        color: Colors.white.withAlpha(110),
-                      ),
-                      Expanded(
-                        flex: hasFullscreenMedia ? 42 : 50,
-                        child: RTCVideoView(
-                          hasFullscreenMedia
-                              ? widget.programRenderer
-                              : widget.secondaryRenderer!,
-                          objectFit:
-                              RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                      const SizedBox(height: 8),
+                      Text(
+                        'ESPERANDO SEÑAL DE CÁMARAS EN LA RED WI-FI',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.grey.shade500,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.9,
                         ),
                       ),
                     ],
-                  )
-                else ...[
-                  if (hasVideoFeed)
-                    _buildVideoLayer(widget.localVideoController!)
-                  else if (hasCameraFeed)
-                    RTCVideoView(
-                      widget.programRenderer,
-                      objectFit: widget.fillFrame
-                          ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
-                          : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
-                    )
-                  else if (!hasFullscreenImage)
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.live_tv_rounded,
-                          size: 46,
-                          color: Colors.grey.shade700,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'ESPERANDO SEÑAL DE CÁMARAS EN LA RED WI-FI',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.grey.shade500,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.9,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                  // Placa a pantalla completa de Pauta Media (Nivel Base) — cacheWidth: 1280 evita picos de RAM
-                  if (hasFullscreenImage) buildFullscreenImageWidget(),
-                ],
+                  ),
 
                 // === VENTANA PICTURE-IN-PICTURE (PiP) EN ESQUINA (16:9 CON BORDE LIMPIO) ===
                 if (pipRenderer != null)

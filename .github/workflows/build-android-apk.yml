@@ -245,8 +245,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.2.1 (Cuenta Regresiva + Cintillo Ticker TV Modernos Cristal/Neón)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Rediseño visual moderno de la Cuenta Regresiva (tarjetas de cristal MIN:SEG con brillo neón, dos puntos pulsantes y barra degradada) y del Cintillo Deslizante flotante (degradado cristal, etiqueta pulsante y desvanecimiento suave en bordes)." \
+              --title "NenoCam Studio v2.3.0 (Mixer de Audio Interno + Escenarios Virtuales 3D Vivos)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Nuevo Mixer de Audio interno opcional (mezcla micrófono inalámbrico tipo influencer + música de fondo MP3/WAV con Auto-Ducking sin afectar tu Consola USB-C) y nuevo módulo Escenario Virtual 3D con paneo/zoom cinematográfico, pantallas LED animadas, luces robóticas azul/violeta/dorado, reflejos en suelo brillante y soporte para tus propios fondos foto/video." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -256,7 +256,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.2.1 (Cuenta Regresiva + Cintillo Ticker TV Modernos Cristal/Neón)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Rediseño visual moderno de la Cuenta Regresiva (tarjetas de cristal MIN:SEG con brillo neón, dos puntos pulsantes y barra degradada) y del Cintillo Deslizante flotante (degradado cristal, etiqueta pulsante y desvanecimiento suave en bordes)." \
+              --title "NenoCam Studio v2.3.0 (Mixer de Audio Interno + Escenarios Virtuales 3D Vivos)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Nuevo Mixer de Audio interno opcional (mezcla micrófono inalámbrico tipo influencer + música de fondo MP3/WAV con Auto-Ducking sin afectar tu Consola USB-C) y nuevo módulo Escenario Virtual 3D con paneo/zoom cinematográfico, pantallas LED animadas, luces robóticas azul/violeta/dorado, reflejos en suelo brillante y soporte para tus propios fondos foto/video." \
               --latest
           fi

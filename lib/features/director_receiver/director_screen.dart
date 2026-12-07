@@ -236,6 +236,9 @@ class _DirectorViewState extends State<_DirectorView> {
       overlayConfig: ctrl.overlayConfig,
       countdownConfig: ctrl.countdownConfig,
       tickerConfig: ctrl.tickerConfig,
+      virtualSetConfig: ctrl.virtualSetConfig,
+      activeCustomVirtualSet: ctrl.activeCustomVirtualSet,
+      virtualSetVideoController: ctrl.virtualSetVideoController,
       imageOverlay: ctrl.imageOverlay,
       overlayLayers: ctrl.overlayLayers,
       overlayVideoControllerFor: ctrl.overlayVideoControllerFor,
@@ -532,6 +535,31 @@ class _DirectorViewState extends State<_DirectorView> {
                                   (ctrl.showPautaPanel &&
                                       ctrl.sideTab == DirectorSideTab.tv),
                               onTap: ctrl.openTvExtrasTab,
+                            ),
+                            const SizedBox(width: 7),
+                            _ActionChip(
+                              icon: Icons.view_in_ar_rounded,
+                              label: ctrl.virtualSetConfig.isEnabled
+                                  ? 'SET 3D (ON)'
+                                  : 'SET 3D',
+                              color: const Color(0xFF8B5CF6),
+                              highlighted: ctrl.virtualSetConfig.isEnabled ||
+                                  (ctrl.showPautaPanel &&
+                                      ctrl.sideTab ==
+                                          DirectorSideTab.virtualSet),
+                              onTap: ctrl.openVirtualSetTab,
+                            ),
+                            const SizedBox(width: 7),
+                            _ActionChip(
+                              icon: Icons.tune_rounded,
+                              label: ctrl.audioMixerConfig.isEnabled
+                                  ? 'MIXER (ON)'
+                                  : 'MIXER',
+                              color: const Color(0xFF22C55E),
+                              highlighted: ctrl.audioMixerConfig.isEnabled ||
+                                  (ctrl.showPautaPanel &&
+                                      ctrl.sideTab == DirectorSideTab.mixer),
+                              onTap: ctrl.openMixerTab,
                             ),
                             const SizedBox(width: 7),
                             AudioVuMeter(
