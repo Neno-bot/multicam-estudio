@@ -1,14 +1,54 @@
-/// 5 Estudios de TV fotorrealistas integrados (cero texto en la imagen en vivo)
+/// 5 Estudios de TV fotorrealistas integrados (cero texto en vivo, encuadre cercano sin techo)
 enum BuiltInVirtualSet {
-  news('Noticiero', 'assets/virtual_sets/set_noticiero.jpg'),
-  sports('Deportes', 'assets/virtual_sets/set_deportes.jpg'),
-  christian('Canal Cristiano', 'assets/virtual_sets/set_cristiano.jpg'),
-  liveMusic('En Vivo Músicos', 'assets/virtual_sets/set_musicos.jpg'),
-  podcast('Podcast', 'assets/virtual_sets/set_podcast.jpg');
+  news(
+    'Noticiero',
+    'assets/virtual_sets/set_noticiero.jpg',
+    baseScale: 1.54,
+    yAlign: 0.88,
+    ledTopFraction: 0.09,
+  ),
+  sports(
+    'Deportes',
+    'assets/virtual_sets/set_deportes.jpg',
+    baseScale: 1.56,
+    yAlign: 0.92,
+    ledTopFraction: 0.09,
+  ),
+  christian(
+    'Canal Cristiano',
+    'assets/virtual_sets/set_cristiano.jpg',
+    baseScale: 1.50,
+    yAlign: 0.88,
+    ledTopFraction: 0.11,
+  ),
+  liveMusic(
+    'En Vivo Músicos',
+    'assets/virtual_sets/set_musicos.jpg',
+    baseScale: 1.62,
+    yAlign: 0.94,
+    ledTopFraction: 0.13,
+  ),
+  podcast(
+    'Podcast',
+    'assets/virtual_sets/set_podcast.jpg',
+    baseScale: 1.46,
+    yAlign: 0.80,
+    ledTopFraction: 0.08,
+  );
 
   final String label;
   final String assetPath;
-  const BuiltInVirtualSet(this.label, this.assetPath);
+  final double baseScale;
+  final double yAlign;
+  final double ledTopFraction;
+
+  const BuiltInVirtualSet(
+    this.label,
+    this.assetPath, {
+    required this.baseScale,
+    required this.yAlign,
+    required this.ledTopFraction,
+  });
 
   static BuiltInVirtualSet fromName(String? raw) {
     for (final s in BuiltInVirtualSet.values) {
@@ -93,6 +133,7 @@ class VirtualSetConfig {
   final bool spotlightsEnabled;
   final bool particlesEnabled;
   final double lightIntensity; // 0.2 .. 1.0
+  final double zoomLevel; // 1.0 .. 1.45 (acercamiento extra sobre encuadre sin techo)
 
   const VirtualSetConfig({
     this.isEnabled = false,
@@ -103,6 +144,7 @@ class VirtualSetConfig {
     this.spotlightsEnabled = true,
     this.particlesEnabled = true,
     this.lightIntensity = 0.55,
+    this.zoomLevel = 1.0,
   });
 
   VirtualSetConfig copyWith({
@@ -115,6 +157,7 @@ class VirtualSetConfig {
     bool? spotlightsEnabled,
     bool? particlesEnabled,
     double? lightIntensity,
+    double? zoomLevel,
   }) {
     return VirtualSetConfig(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -126,6 +169,7 @@ class VirtualSetConfig {
       spotlightsEnabled: spotlightsEnabled ?? this.spotlightsEnabled,
       particlesEnabled: particlesEnabled ?? this.particlesEnabled,
       lightIntensity: lightIntensity ?? this.lightIntensity,
+      zoomLevel: zoomLevel ?? this.zoomLevel,
     );
   }
 }

@@ -257,9 +257,11 @@ void main() {
       expect(vset.isEnabled, false);
       expect(vset.builtInSet, BuiltInVirtualSet.news);
       expect(vset.cameraMode, VirtualSetCameraMode.ledCenterScreen);
+      expect(vset.zoomLevel, 1.0);
       expect(BuiltInVirtualSet.values.length, 5);
       for (final s in BuiltInVirtualSet.values) {
         expect(s.assetPath.startsWith('assets/virtual_sets/set_'), true);
+        expect(s.baseScale, greaterThanOrEqualTo(1.45));
       }
 
       const customSet = CustomVirtualSetItem(

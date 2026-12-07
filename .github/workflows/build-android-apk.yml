@@ -245,8 +245,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.3.1 (5 Estudios de TV Fotorrealistas + Mixer de Audio)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Reemplaza los fondos dibujados por 5 estudios de televisión fotorrealistas modernos (Noticiero, Deportes, Canal Cristiano, En Vivo Músicos y Podcast) sin textos en pantalla, con paneo/zoom cinematográfico, luces ópticas realistas y Mixer de Audio interno opcional sin afectar tu Consola USB-C." \
+              --title "NenoCam Studio v2.3.2 (Estudios de TV Cercanos sin Techo + Control Acercar)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Reencuadra los 5 estudios de TV fotorrealistas en plano más cercano sin mostrar el techo superior, añade deslizador Acercar (100%-145%) y mantiene intactos el Mixer de Audio interno y tu Consola USB-C." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -256,7 +256,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.3.1 (5 Estudios de TV Fotorrealistas + Mixer de Audio)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Reemplaza los fondos dibujados por 5 estudios de televisión fotorrealistas modernos (Noticiero, Deportes, Canal Cristiano, En Vivo Músicos y Podcast) sin textos en pantalla, con paneo/zoom cinematográfico, luces ópticas realistas y Mixer de Audio interno opcional sin afectar tu Consola USB-C." \
+              --title "NenoCam Studio v2.3.2 (Estudios de TV Cercanos sin Techo + Control Acercar)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Reencuadra los 5 estudios de TV fotorrealistas en plano más cercano sin mostrar el techo superior, añade deslizador Acercar (100%-145%) y mantiene intactos el Mixer de Audio interno y tu Consola USB-C." \
               --latest
           fi

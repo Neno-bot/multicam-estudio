@@ -116,13 +116,18 @@ class VirtualSetPanel extends StatelessWidget {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              Image.asset(
-                                set.assetPath,
-                                fit: BoxFit.cover,
-                                cacheWidth: 320,
-                                filterQuality: FilterQuality.medium,
-                                errorBuilder: (_, __, ___) => const ColoredBox(
-                                  color: Color(0xFF141B2D),
+                              Transform.scale(
+                                scale: set.baseScale,
+                                alignment: Alignment(0.0, set.yAlign),
+                                child: Image.asset(
+                                  set.assetPath,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 360,
+                                  filterQuality: FilterQuality.medium,
+                                  errorBuilder: (_, __, ___) =>
+                                      const ColoredBox(
+                                    color: Color(0xFF141B2D),
+                                  ),
                                 ),
                               ),
                               // Degradado sutil abajo SOLO en la miniatura del operador
@@ -243,6 +248,43 @@ class VirtualSetPanel extends StatelessWidget {
                         accent: const Color(0xFF22C55E),
                         onTap: () =>
                             ctrl.setVirtualSetParticles(!cfg.particlesEnabled),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      const Text(
+                        'Acercar',
+                        style: TextStyle(fontSize: 8.5, color: Colors.white70),
+                      ),
+                      Expanded(
+                        child: SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            trackHeight: 2.2,
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 5.5,
+                            ),
+                            overlayShape: const RoundSliderOverlayShape(
+                              overlayRadius: 9,
+                            ),
+                            activeTrackColor: const Color(0xFF06B6D4),
+                            inactiveTrackColor: Colors.white12,
+                            thumbColor: const Color(0xFF38BDF8),
+                          ),
+                          child: Slider(
+                            value: cfg.zoomLevel,
+                            min: 1.0,
+                            max: 1.45,
+                            onChanged: ctrl.setVirtualSetZoom,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${(cfg.zoomLevel * 100).round()}%',
+                        style: const TextStyle(
+                          fontSize: 8.5,
+                          color: Colors.white70,
+                        ),
                       ),
                     ],
                   ),

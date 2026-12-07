@@ -873,6 +873,12 @@ class DirectorController extends ChangeNotifier {
     _safeNotify();
   }
 
+  void setVirtualSetZoom(double zoom) {
+    _virtualSetConfig =
+        _virtualSetConfig.copyWith(zoomLevel: zoom.clamp(1.0, 1.45));
+    _safeNotify();
+  }
+
   Future<void> addCustomVirtualSetImage() async {
     setBroadcastFreeze(true);
     try {
