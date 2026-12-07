@@ -1,18 +1,20 @@
-/// Escenarios virtuales 3D arquitectónicos incluidos (sin texto en pantalla, realistas y animados por GPU)
+/// 5 Estudios de TV fotorrealistas integrados (cero texto en la imagen en vivo)
 enum BuiltInVirtualSet {
-  concertLights('Escenario Luces'),
-  warmWood('Madera Cálida'),
-  urbanLoft('Loft Nocturno'),
-  modernBlue('Estudio Azul');
+  news('Noticiero', 'assets/virtual_sets/set_noticiero.jpg'),
+  sports('Deportes', 'assets/virtual_sets/set_deportes.jpg'),
+  christian('Canal Cristiano', 'assets/virtual_sets/set_cristiano.jpg'),
+  liveMusic('En Vivo Músicos', 'assets/virtual_sets/set_musicos.jpg'),
+  podcast('Podcast', 'assets/virtual_sets/set_podcast.jpg');
 
   final String label;
-  const BuiltInVirtualSet(this.label);
+  final String assetPath;
+  const BuiltInVirtualSet(this.label, this.assetPath);
 
   static BuiltInVirtualSet fromName(String? raw) {
     for (final s in BuiltInVirtualSet.values) {
       if (s.name == raw) return s;
     }
-    return BuiltInVirtualSet.concertLights;
+    return BuiltInVirtualSet.news;
   }
 }
 
@@ -94,13 +96,13 @@ class VirtualSetConfig {
 
   const VirtualSetConfig({
     this.isEnabled = false,
-    this.builtInSet = BuiltInVirtualSet.concertLights,
+    this.builtInSet = BuiltInVirtualSet.news,
     this.customSetId,
     this.cameraMode = VirtualSetCameraMode.ledCenterScreen,
     this.motion = VirtualSetMotion.subtle,
     this.spotlightsEnabled = true,
     this.particlesEnabled = true,
-    this.lightIntensity = 0.72,
+    this.lightIntensity = 0.55,
   });
 
   VirtualSetConfig copyWith({

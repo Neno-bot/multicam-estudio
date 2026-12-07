@@ -6,24 +6,11 @@ import 'package:provider/provider.dart';
 import '../../../core/models/virtual_set_config.dart';
 import '../director_controller.dart';
 
-/// Módulo independiente 'SET 3D' (Escenarios Virtuales 3D Realistas en movimiento).
+/// Módulo independiente 'SET 3D' (5 Estudios de TV Fotorrealistas en movimiento).
 /// Vive 100% fuera del cuadro rojo EN VIVO y mantiene las cámaras de las personas
 /// nítidas y naturales (sin recortes artificiales ni textos en el escenario).
 class VirtualSetPanel extends StatelessWidget {
   const VirtualSetPanel({super.key});
-
-  List<Color> _previewColors(BuiltInVirtualSet set) {
-    switch (set) {
-      case BuiltInVirtualSet.concertLights:
-        return const [Color(0xFF1E3A8A), Color(0xFF6D28D9), Color(0xFFD97706)];
-      case BuiltInVirtualSet.warmWood:
-        return const [Color(0xFF3E2717), Color(0xFFB45309), Color(0xFF1E3A5F)];
-      case BuiltInVirtualSet.urbanLoft:
-        return const [Color(0xFF3B1D14), Color(0xFF162747), Color(0xFF92400E)];
-      case BuiltInVirtualSet.modernBlue:
-        return const [Color(0xFF0A1E3D), Color(0xFF0284C7), Color(0xFF0F172A)];
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +45,7 @@ class VirtualSetPanel extends StatelessWidget {
               const SizedBox(width: 5),
               const Expanded(
                 child: Text(
-                  'ESCENARIO 3D VIVO',
+                  'ESTUDIOS TV 3D',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 10.5,
@@ -89,9 +76,9 @@ class VirtualSetPanel extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // === 1. 4 ESCENARIOS 3D INTEGRADOS (SIN TEXTO EN PANTALLA) ===
+                  // === 1. 5 ESTUDIOS DE TELEVISIÓN FOTORREALISTAS (CERO TEXTO EN VIVO) ===
                   Text(
-                    'ESCENARIOS INTEGRADOS (CERO TEXTO)',
+                    'ESTUDIOS REALES DE TV (SIN TEXTO AL AIRE)',
                     style: TextStyle(
                       fontSize: 8.5,
                       fontWeight: FontWeight.w800,
@@ -106,7 +93,7 @@ class VirtualSetPanel extends StatelessWidget {
                     physics: const NeverScrollableScrollPhysics(),
                     crossAxisSpacing: 5,
                     mainAxisSpacing: 5,
-                    childAspectRatio: 1.9,
+                    childAspectRatio: 1.68,
                     children: BuiltInVirtualSet.values.map((set) {
                       final selected = cfg.isEnabled &&
                           cfg.customSetId == null &&
@@ -116,44 +103,75 @@ class VirtualSetPanel extends StatelessWidget {
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 160),
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: _previewColors(set),
-                            ),
+                            color: const Color(0xFF0A0F1A),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: selected
-                                  ? Colors.white
+                                  ? const Color(0xFF4ADE80)
                                   : Colors.white24,
                               width: selected ? 2 : 1,
                             ),
                           ),
-                          padding: const EdgeInsets.all(5),
-                          alignment: Alignment.bottomLeft,
-                          child: Row(
+                          clipBehavior: Clip.antiAlias,
+                          child: Stack(
+                            fit: StackFit.expand,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  set.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                    shadows: [
-                                      Shadow(color: Colors.black, blurRadius: 4),
+                              Image.asset(
+                                set.assetPath,
+                                fit: BoxFit.cover,
+                                cacheWidth: 320,
+                                filterQuality: FilterQuality.medium,
+                                errorBuilder: (_, __, ___) => const ColoredBox(
+                                  color: Color(0xFF141B2D),
+                                ),
+                              ),
+                              // Degradado sutil abajo SOLO en la miniatura del operador
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.transparent,
+                                      Colors.black.withAlpha(205),
                                     ],
+                                    stops: const [0.42, 1.0],
                                   ),
                                 ),
                               ),
-                              if (selected)
-                                const Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 12,
-                                  color: Color(0xFF4ADE80),
+                              Positioned(
+                                left: 5,
+                                right: 5,
+                                bottom: 4,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        set.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 8.8,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                          shadows: [
+                                            Shadow(
+                                              color: Colors.black,
+                                              blurRadius: 4,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (selected)
+                                      const Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 12,
+                                        color: Color(0xFF4ADE80),
+                                      ),
+                                  ],
                                 ),
+                              ),
                             ],
                           ),
                         ),

@@ -255,8 +255,12 @@ void main() {
 
       const vset = VirtualSetConfig();
       expect(vset.isEnabled, false);
-      expect(vset.builtInSet, BuiltInVirtualSet.concertLights);
+      expect(vset.builtInSet, BuiltInVirtualSet.news);
       expect(vset.cameraMode, VirtualSetCameraMode.ledCenterScreen);
+      expect(BuiltInVirtualSet.values.length, 5);
+      for (final s in BuiltInVirtualSet.values) {
+        expect(s.assetPath.startsWith('assets/virtual_sets/set_'), true);
+      }
 
       const customSet = CustomVirtualSetItem(
         id: 's1',
