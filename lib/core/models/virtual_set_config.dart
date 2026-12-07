@@ -78,7 +78,7 @@ enum VirtualSetCameraMode {
 
 enum VirtualSetMotion {
   off('Quieto', 0.0),
-  subtle('Sutil', 0.55),
+  subtle('Sutil', 0.65),
   dynamicMotion('Dinámico', 1.0);
 
   final String label;
@@ -143,7 +143,7 @@ class VirtualSetConfig {
     this.motion = VirtualSetMotion.subtle,
     this.spotlightsEnabled = true,
     this.particlesEnabled = true,
-    this.lightIntensity = 0.55,
+    this.lightIntensity = 0.78,
     this.zoomLevel = 1.0,
   });
 
