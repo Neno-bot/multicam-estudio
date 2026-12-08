@@ -1,5 +1,6 @@
 package com.multicam.studio.multicam_studio
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -33,12 +34,14 @@ import kotlin.math.min
  *   y nunca bloquea el hilo de WebRTC ni la conexión de cámaras.
  */
 class VirtualSetKeyer(
+    appContext: Context,
     private val textureRegistry: TextureRegistry,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r ->
         Thread(r, "NenoCamVirtualKeyer").apply { isDaemon = true }
     }
+    private val rvmEngine = RvmVideoMattingEngine(appContext.applicationContext)
 
     private var surfaceProducer: TextureRegistry.SurfaceProducer? = null
     private var attachedTrack: Any? = null
@@ -53,10 +56,10 @@ class VirtualSetKeyer(
     private var mode: String = "ai_person" // ai_person | chroma_green | chroma_blue
 
     @Volatile
-    private var sensitivity: Float = 0.52f // 0.20 .. 0.85
+    private var sensitivity: Float = 0.45f // 0.15 .. 0.90
 
     @Volatile
-    private var smoothness: Float = 0.18f // 0.05 .. 0.40
+    private var smoothness: Float = 0.18f // 0.04 .. 0.45
 
     private val frameBusy = AtomicBoolean(false)
     private val hasFirstFrame = AtomicBoolean(false)
@@ -136,9 +139,14 @@ class VirtualSetKeyer(
             attachedTrackId = trackId
             active = true
 
-            // Inicializa el segmentador ML Kit en segundo plano solo si se usa modo IA
+            // Inicializa RVM (Robust Video Matting multi-persona) en segundo plano; fallback ML Kit si falla
             if (mode == "ai_person") {
-                worker.execute { ensureSegmenter() }
+                worker.execute {
+                    rvmEngine.resetStates()
+                    if (!rvmEngine.isAvailable()) {
+                        ensureSegmenter()
+                    }
+                }
             }
 
             mapOf(
@@ -161,7 +169,11 @@ class VirtualSetKeyer(
         if (mode != null) {
             this.mode = mode
             if (mode == "ai_person") {
-                worker.execute { ensureSegmenter() }
+                worker.execute {
+                    if (!rvmEngine.isAvailable()) {
+                        ensureSegmenter()
+                    }
+                }
             }
         }
         if (sensitivity != null) {
@@ -186,12 +198,17 @@ class VirtualSetKeyer(
         active = false
         hasFirstFrame.set(false)
         detachCurrentSink()
+        worker.execute { rvmEngine.resetStates() }
         clearSurfaceTransparent()
     }
 
     fun release() {
         stop()
         worker.execute {
+            try {
+                rvmEngine.close()
+            } catch (_: Throwable) {
+            }
             try {
                 segmenter?.close()
             } catch (_: Throwable) {
@@ -510,10 +527,19 @@ class VirtualSetKeyer(
             }
         }
 
-        // 2. Aplicar recorte de persona (IA sin tela verde O Chroma Verde / Azul)
+        // 2. Aplicar recorte profesional (RVM multi-persona con memoria temporal + fallback ML Kit O Chroma)
         if (currentMode == "ai_person") {
-            srcBmp.setPixels(srcPixels, 0, outW, 0, 0, outW, outH)
-            applyMlKitPersonMask(srcBmp, outW, outH)
+            val handledByRvm = rvmEngine.processFrame(
+                srcPixels = srcPixels,
+                outPixels = outPixels,
+                outW = outW,
+                outH = outH,
+                sensitivity = sensitivity,
+            )
+            if (!handledByRvm) {
+                srcBmp.setPixels(srcPixels, 0, outW, 0, 0, outW, outH)
+                applyMlKitPersonMask(srcBmp, outW, outH)
+            }
         } else {
             val isBlue = currentMode == "chroma_blue"
             applyBroadcastChromaKey(total, isBlue)
@@ -559,13 +585,50 @@ class VirtualSetKeyer(
         val mh = mask.height
         val buf = mask.buffer
         buf.rewind()
-        val maskFloats = FloatArray(mw * mh)
-        buf.asFloatBuffer().get(maskFloats)
+        val rawMask = FloatArray(mw * mh)
+        buf.asFloatBuffer().get(rawMask)
 
-        // Umbral y suavizado de bordes ajustable con el deslizador "Recorte"
-        // sensitivity 0.52 -> centro ~0.50; mayor sensitivity recorta fondo más agresivo
-        val center = (0.20f + sensitivity * 0.58f).coerceIn(0.22f, 0.78f)
-        val halfFeather = (0.06f + smoothness * 0.45f).coerceIn(0.06f, 0.24f)
+        // Cierre morfológico ligero 3x3 (dilate -> erode) para rellenar huecos en manos y pantalones oscuros
+        val dilated = FloatArray(mw * mh)
+        val maskFloats = FloatArray(mw * mh)
+        for (my in 0 until mh) {
+            val yMin = max(0, my - 1)
+            val yMax = min(mh - 1, my + 1)
+            for (mx in 0 until mw) {
+                val xMin = max(0, mx - 1)
+                val xMax = min(mw - 1, mx + 1)
+                var mxVal = 0f
+                for (yy in yMin..yMax) {
+                    val row = yy * mw
+                    for (xx in xMin..xMax) {
+                        val v = rawMask[row + xx]
+                        if (v > mxVal) mxVal = v
+                    }
+                }
+                dilated[my * mw + mx] = mxVal
+            }
+        }
+        for (my in 0 until mh) {
+            val yMin = max(0, my - 1)
+            val yMax = min(mh - 1, my + 1)
+            for (mx in 0 until mw) {
+                val xMin = max(0, mx - 1)
+                val xMax = min(mw - 1, mx + 1)
+                var mnVal = 1f
+                for (yy in yMin..yMax) {
+                    val row = yy * mw
+                    for (xx in xMin..xMax) {
+                        val v = dilated[row + xx]
+                        if (v < mnVal) mnVal = v
+                    }
+                }
+                maskFloats[my * mw + mx] = mnVal
+            }
+        }
+
+        // Umbral seguro para cuerpo completo (no borra manos, cabello ni pantalones oscuros)
+        val center = (0.14f + sensitivity * 0.44f).coerceIn(0.18f, 0.62f)
+        val halfFeather = (0.07f + smoothness * 0.42f).coerceIn(0.07f, 0.24f)
         val lo = (center - halfFeather).coerceAtLeast(0.02f)
         val hi = (center + halfFeather).coerceAtMost(0.98f)
         val invRange = 1.0f / max(0.02f, hi - lo)

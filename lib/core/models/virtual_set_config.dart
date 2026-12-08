@@ -157,7 +157,7 @@ class VirtualSetConfig {
     this.particlesEnabled = true,
     this.lightIntensity = 0.78,
     this.zoomLevel = 1.0,
-    this.keyerSensitivity = 0.52,
+    this.keyerSensitivity = 0.45,
     this.keyerSmoothness = 0.18,
     this.personScale = 1.0,
   });

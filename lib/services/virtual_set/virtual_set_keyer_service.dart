@@ -26,7 +26,7 @@ class VirtualSetKeyerService {
   Future<VirtualSetKeyerStartResult?> startKeyer({
     required String trackId,
     required String mode,
-    double sensitivity = 0.52,
+    double sensitivity = 0.45,
     double smoothness = 0.18,
   }) async {
     try {

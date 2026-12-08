@@ -280,8 +280,8 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        // --- Canal nativo de Recorte de Persona / Chroma Key para SET 3D ---
-        val keyer = VirtualSetKeyer(flutterEngine.renderer)
+        // --- Canal nativo de Recorte de Persona (RVM multi-persona + Chroma) para SET 3D ---
+        val keyer = VirtualSetKeyer(applicationContext, flutterEngine.renderer)
         virtualSetKeyer = keyer
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VIRTUAL_SET_KEYER_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -289,7 +289,7 @@ class MainActivity : FlutterActivity() {
                     "startKeyer" -> {
                         val trackId = call.argument<String>("trackId")
                         val mode = call.argument<String>("mode") ?: "ai_person"
-                        val sensitivity = call.argument<Double>("sensitivity")?.toFloat() ?: 0.52f
+                        val sensitivity = call.argument<Double>("sensitivity")?.toFloat() ?: 0.45f
                         val smoothness = call.argument<Double>("smoothness")?.toFloat() ?: 0.18f
                         if (trackId.isNullOrBlank()) {
                             result.success(null)

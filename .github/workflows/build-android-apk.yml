@@ -142,6 +142,10 @@ jobs:
                   }
               }
 
+              aaptOptions {
+                  noCompress "onnx"
+              }
+
               buildTypes {
                   release {
                       signingConfig signingConfigs.release
@@ -163,16 +167,23 @@ jobs:
               (r'buildTypes\s*\{\s*release\s*\{.*?\}\s*\}', groovy_release_block),
           ])
 
-          # Añadir dependencias RootEncoder + ML Kit Selfie Segmentation en android/app/build.gradle
+          # Añadir dependencias RootEncoder + ONNX Runtime (RVM Multi-Persona) + ML Kit fallback en android/app/build.gradle
           with open('android/app/build.gradle', 'r', encoding='utf-8') as f:
               app_gradle = f.read()
           if 'RootEncoder' not in app_gradle:
-              app_gradle += '\ndependencies {\n    implementation "com.github.pedroSG94.RootEncoder:library:2.5.4"\n    implementation "com.google.mlkit:segmentation-selfie:16.0.0-beta6"\n}\n'
+              app_gradle += '\ndependencies {\n    implementation "com.github.pedroSG94.RootEncoder:library:2.5.4"\n    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.19.2"\n    implementation "com.google.mlkit:segmentation-selfie:16.0.0-beta6"\n}\n'
               with open('android/app/build.gradle', 'w', encoding='utf-8') as f:
                   f.write(app_gradle)
           PYEOF
 
-          # 5. Reglas ProGuard/R8 completas para WebRTC, RootEncoder RTMP, QR y mDNS
+          # 4b. Descargar modelo Robust Video Matting (RVM MobileNetV3 FP32, multi-persona cuerpo completo)
+          mkdir -p android/app/src/main/assets
+          curl -fSL "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx" \
+            -o android/app/src/main/assets/rvm_mobilenetv3_fp32.onnx
+          ls -lh android/app/src/main/assets/rvm_mobilenetv3_fp32.onnx
+          test $(stat -c%s android/app/src/main/assets/rvm_mobilenetv3_fp32.onnx) -gt 10000000
+
+          # 5. Reglas ProGuard/R8 completas para WebRTC, RootEncoder RTMP, ONNX RVM, QR y mDNS
           cat << 'EOF' > android/app/proguard-rules.pro
           -keep class org.webrtc.** { *; }
           -dontwarn org.webrtc.**
@@ -180,6 +191,8 @@ jobs:
           -dontwarn com.cloudwebrtc.webrtc.**
           -keep class com.pedro.** { *; }
           -dontwarn com.pedro.**
+          -keep class ai.onnxruntime.** { *; }
+          -dontwarn ai.onnxruntime.**
           -keep class com.google.mlkit.** { *; }
           -dontwarn com.google.mlkit.**
           -keep class dev.steenbakker.mobile_scanner.** { *; }
@@ -245,8 +258,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.4.0 (Persona en Set TV 3D sin Tela Verde / Chroma + Grabación Full HD 1080p)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Coloca a la persona en vivo directamente delante de los 5 Estudios TV 3D o de tu foto/video (recorte automático sin tela verde + Chroma Verde/Azul de TV), corrige la conexión de cámaras con SET 3D encendido y mejora drásticamente la nitidez de cámaras y grabación MP4 a Full HD 1080p 30fps (10 Mbps)." \
+              --title "NenoCam Studio v2.4.1 (Recorte Multi-Persona RVM Profesional sin Borrar Manos ni Pantalones)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Actualiza el motor de recorte de personas en SET 3D a Robust Video Matting (RVM con memoria temporal y descontaminación de bordes): recorta limpiamente 1, 2, 3 o más personas de cuerpo completo sin borrar cabezas, manos ni pantalones oscuros y sin halo blanco alrededor." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -256,7 +269,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.4.0 (Persona en Set TV 3D sin Tela Verde / Chroma + Grabación Full HD 1080p)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Coloca a la persona en vivo directamente delante de los 5 Estudios TV 3D o de tu foto/video (recorte automático sin tela verde + Chroma Verde/Azul de TV), corrige la conexión de cámaras con SET 3D encendido y mejora drásticamente la nitidez de cámaras y grabación MP4 a Full HD 1080p 30fps (10 Mbps)." \
+              --title "NenoCam Studio v2.4.1 (Recorte Multi-Persona RVM Profesional sin Borrar Manos ni Pantalones)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Actualiza el motor de recorte de personas en SET 3D a Robust Video Matting (RVM con memoria temporal y descontaminación de bordes): recorta limpiamente 1, 2, 3 o más personas de cuerpo completo sin borrar cabezas, manos ni pantalones oscuros y sin halo blanco alrededor." \
               --latest
           fi
