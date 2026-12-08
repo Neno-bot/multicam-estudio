@@ -29,14 +29,15 @@ void main() {
   });
 
   group('VideoQualityProfile', () {
-    test('resuelve perfiles conocidos y aplica fallback 720p', () {
+    test('resuelve perfiles conocidos y aplica fallback 1080p Full HD', () {
       expect(VideoQualityProfile.fromId('480p'), VideoQualityProfile.sd480p);
+      expect(VideoQualityProfile.fromId('720p'), VideoQualityProfile.hd720p);
       expect(VideoQualityProfile.fromId('1080p'), VideoQualityProfile.fhd1080p);
       expect(
         VideoQualityProfile.fromId('unknown'),
-        VideoQualityProfile.hd720p,
+        VideoQualityProfile.fhd1080p,
       );
-      expect(VideoQualityProfile.fromId(null), VideoQualityProfile.hd720p);
+      expect(VideoQualityProfile.fromId(null), VideoQualityProfile.fhd1080p);
     });
   });
 
@@ -256,8 +257,10 @@ void main() {
       const vset = VirtualSetConfig();
       expect(vset.isEnabled, false);
       expect(vset.builtInSet, BuiltInVirtualSet.news);
-      expect(vset.cameraMode, VirtualSetCameraMode.ledCenterScreen);
+      expect(vset.cameraMode, VirtualSetCameraMode.personAi);
+      expect(vset.cameraMode.usesKeyer, true);
       expect(vset.zoomLevel, 1.0);
+      expect(vset.personScale, 1.0);
       expect(BuiltInVirtualSet.values.length, 5);
       for (final s in BuiltInVirtualSet.values) {
         expect(s.assetPath.startsWith('assets/virtual_sets/set_'), true);

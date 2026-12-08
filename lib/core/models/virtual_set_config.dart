@@ -58,21 +58,30 @@ enum BuiltInVirtualSet {
   }
 }
 
-/// Cómo se integra la cámara real de las personas con el Escenario 3D
-/// (mantiene a las personas 100% nítidas sin recortes artificiales ni artefactos)
+/// Cómo se integra la cámara real de las personas con el Escenario 3D:
+/// - Persona en Set (IA sin tela verde): recorta a la persona en tiempo real y la coloca
+///   directamente delante del Estudio TV 3D o de tu foto/video personalizado.
+/// - Chroma Verde / Azul: calidad broadcast con tela verde o azul (supresión de rebote).
+/// - Pantalla LED: coloca la cámara completa dentro de la pantalla central del estudio.
+/// - Solo Escenario: set vacío animado para intros o pausas.
 enum VirtualSetCameraMode {
+  personAi('Persona en Set', nativeKeyerMode: 'ai_person'),
+  chromaGreen('Chroma Verde', nativeKeyerMode: 'chroma_green'),
+  chromaBlue('Chroma Azul', nativeKeyerMode: 'chroma_blue'),
   ledCenterScreen('Pantalla LED'),
-  cinemaFrame('Cuadro Cine'),
   ambientOnly('Solo Escenario');
 
   final String label;
-  const VirtualSetCameraMode(this.label);
+  final String? nativeKeyerMode;
+  const VirtualSetCameraMode(this.label, {this.nativeKeyerMode});
+
+  bool get usesKeyer => nativeKeyerMode != null;
 
   static VirtualSetCameraMode fromName(String? raw) {
     for (final m in VirtualSetCameraMode.values) {
       if (m.name == raw) return m;
     }
-    return VirtualSetCameraMode.ledCenterScreen;
+    return VirtualSetCameraMode.personAi;
   }
 }
 
@@ -133,18 +142,24 @@ class VirtualSetConfig {
   final bool spotlightsEnabled;
   final bool particlesEnabled;
   final double lightIntensity; // 0.2 .. 1.0
-  final double zoomLevel; // 1.0 .. 1.45 (acercamiento extra sobre encuadre sin techo)
+  final double zoomLevel; // 1.0 .. 1.45
+  final double keyerSensitivity; // 0.15 .. 0.90 (umbral recorte persona / chroma)
+  final double keyerSmoothness; // 0.05 .. 0.40 (suavizado de borde)
+  final double personScale; // 0.65 .. 1.30 (escala de la persona dentro del set)
 
   const VirtualSetConfig({
     this.isEnabled = false,
     this.builtInSet = BuiltInVirtualSet.news,
     this.customSetId,
-    this.cameraMode = VirtualSetCameraMode.ledCenterScreen,
+    this.cameraMode = VirtualSetCameraMode.personAi,
     this.motion = VirtualSetMotion.subtle,
     this.spotlightsEnabled = true,
     this.particlesEnabled = true,
     this.lightIntensity = 0.78,
     this.zoomLevel = 1.0,
+    this.keyerSensitivity = 0.52,
+    this.keyerSmoothness = 0.18,
+    this.personScale = 1.0,
   });
 
   VirtualSetConfig copyWith({
@@ -158,6 +173,9 @@ class VirtualSetConfig {
     bool? particlesEnabled,
     double? lightIntensity,
     double? zoomLevel,
+    double? keyerSensitivity,
+    double? keyerSmoothness,
+    double? personScale,
   }) {
     return VirtualSetConfig(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -170,6 +188,9 @@ class VirtualSetConfig {
       particlesEnabled: particlesEnabled ?? this.particlesEnabled,
       lightIntensity: lightIntensity ?? this.lightIntensity,
       zoomLevel: zoomLevel ?? this.zoomLevel,
+      keyerSensitivity: keyerSensitivity ?? this.keyerSensitivity,
+      keyerSmoothness: keyerSmoothness ?? this.keyerSmoothness,
+      personScale: personScale ?? this.personScale,
     );
   }
 }

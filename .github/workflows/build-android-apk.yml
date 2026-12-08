@@ -163,11 +163,11 @@ jobs:
               (r'buildTypes\s*\{\s*release\s*\{.*?\}\s*\}', groovy_release_block),
           ])
 
-          # Añadir dependencia RootEncoder en android/app/build.gradle
+          # Añadir dependencias RootEncoder + ML Kit Selfie Segmentation en android/app/build.gradle
           with open('android/app/build.gradle', 'r', encoding='utf-8') as f:
               app_gradle = f.read()
           if 'RootEncoder' not in app_gradle:
-              app_gradle += '\ndependencies {\n    implementation "com.github.pedroSG94.RootEncoder:library:2.5.4"\n}\n'
+              app_gradle += '\ndependencies {\n    implementation "com.github.pedroSG94.RootEncoder:library:2.5.4"\n    implementation "com.google.mlkit:segmentation-selfie:16.0.0-beta6"\n}\n'
               with open('android/app/build.gradle', 'w', encoding='utf-8') as f:
                   f.write(app_gradle)
           PYEOF
@@ -245,8 +245,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.3.2 (Estudios de TV Cercanos sin Techo + Control Acercar)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Reencuadra los 5 estudios de TV fotorrealistas en plano más cercano sin mostrar el techo superior, añade deslizador Acercar (100%-145%) y mantiene intactos el Mixer de Audio interno y tu Consola USB-C." \
+              --title "NenoCam Studio v2.4.0 (Persona en Set TV 3D sin Tela Verde / Chroma + Grabación Full HD 1080p)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Coloca a la persona en vivo directamente delante de los 5 Estudios TV 3D o de tu foto/video (recorte automático sin tela verde + Chroma Verde/Azul de TV), corrige la conexión de cámaras con SET 3D encendido y mejora drásticamente la nitidez de cámaras y grabación MP4 a Full HD 1080p 30fps (10 Mbps)." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -256,7 +256,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.3.2 (Estudios de TV Cercanos sin Techo + Control Acercar)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Reencuadra los 5 estudios de TV fotorrealistas en plano más cercano sin mostrar el techo superior, añade deslizador Acercar (100%-145%) y mantiene intactos el Mixer de Audio interno y tu Consola USB-C." \
+              --title "NenoCam Studio v2.4.0 (Persona en Set TV 3D sin Tela Verde / Chroma + Grabación Full HD 1080p)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Coloca a la persona en vivo directamente delante de los 5 Estudios TV 3D o de tu foto/video (recorte automático sin tela verde + Chroma Verde/Azul de TV), corrige la conexión de cámaras con SET 3D encendido y mejora drásticamente la nitidez de cámaras y grabación MP4 a Full HD 1080p 30fps (10 Mbps)." \
               --latest
           fi

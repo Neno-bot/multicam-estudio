@@ -42,6 +42,8 @@ class LiveProgramMonitor extends StatefulWidget {
   final VirtualSetConfig virtualSetConfig;
   final CustomVirtualSetItem? activeCustomVirtualSet;
   final VideoPlayerController? virtualSetVideoController;
+  final int? virtualSetKeyedTextureId;
+  final double virtualSetKeyedAspectRatio;
   final ImageOverlayConfig imageOverlay;
   final List<OverlayLayerItem> overlayLayers;
   final VideoPlayerController? Function(String overlayId)?
@@ -85,6 +87,8 @@ class LiveProgramMonitor extends StatefulWidget {
     this.virtualSetConfig = const VirtualSetConfig(),
     this.activeCustomVirtualSet,
     this.virtualSetVideoController,
+    this.virtualSetKeyedTextureId,
+    this.virtualSetKeyedAspectRatio = 16 / 9,
     this.overlayLayers = const [],
     this.overlayVideoControllerFor,
     this.watermarkConfig = const WatermarkConfig(),
@@ -304,6 +308,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
               if (hasCameraFeed) {
                 return RTCVideoView(
                   widget.programRenderer,
+                  key: const ValueKey('pgm-rtc-view'),
                   objectFit: widget.fillFrame
                       ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
                       : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
@@ -314,6 +319,8 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
 
             final hasRealVisualFeed =
                 hasCameraFeed || hasVideoFeed || hasFullscreenImage;
+            final isPureCameraFeed =
+                hasCameraFeed && !hasFullscreenImage && !hasVideoFeed && !useSplitDual;
 
             return Stack(
               fit: StackFit.expand,
@@ -325,6 +332,9 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                     customSet: widget.activeCustomVirtualSet,
                     customVideoController: widget.virtualSetVideoController,
                     hasLiveFeed: hasRealVisualFeed,
+                    isCameraFeed: isPureCameraFeed,
+                    keyedTextureId: widget.virtualSetKeyedTextureId,
+                    keyedAspectRatio: widget.virtualSetKeyedAspectRatio,
                     liveFeedChild:
                         hasRealVisualFeed ? buildPrimaryLiveContent() : null,
                   )

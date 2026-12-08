@@ -188,7 +188,7 @@ class VirtualSetPanel extends StatelessWidget {
 
                   // === 2. INTEGRACIÓN CON PERSONAS EN CÁMARA ===
                   Text(
-                    'INTEGRACIÓN CON CÁMARAS (PERSONAS NÍTIDAS)',
+                    'PERSONA EN EL ESTUDIO (TIPO TV)',
                     style: TextStyle(
                       fontSize: 8.5,
                       fontWeight: FontWeight.w800,
@@ -205,11 +205,103 @@ class VirtualSetPanel extends StatelessWidget {
                       return _SetPill(
                         label: mode.label,
                         selected: sel,
-                        accent: const Color(0xFF8B5CF6),
+                        accent: mode == VirtualSetCameraMode.chromaGreen
+                            ? const Color(0xFF22C55E)
+                            : mode == VirtualSetCameraMode.chromaBlue
+                                ? const Color(0xFF3B82F6)
+                                : const Color(0xFF8B5CF6),
                         onTap: () => ctrl.setVirtualSetCameraMode(mode),
                       );
                     }).toList(),
                   ),
+
+                  if (cfg.cameraMode.usesKeyer) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      cfg.cameraMode == VirtualSetCameraMode.personAi
+                          ? 'Sin tela verde: recorta a la persona en tiempo real y la coloca frente al estudio.'
+                          : 'Chroma TV: coloca tela ${cfg.cameraMode == VirtualSetCameraMode.chromaGreen ? "verde" : "azul"} detrás para recorte profesional.',
+                      style: TextStyle(
+                        fontSize: 8.2,
+                        color: Colors.grey.shade400,
+                        height: 1.25,
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        const Text(
+                          'Persona',
+                          style: TextStyle(fontSize: 8.5, color: Colors.white70),
+                        ),
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 2.2,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 5.5,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 9,
+                              ),
+                              activeTrackColor: const Color(0xFF22C55E),
+                              inactiveTrackColor: Colors.white12,
+                              thumbColor: const Color(0xFF4ADE80),
+                            ),
+                            child: Slider(
+                              value: cfg.personScale,
+                              min: 0.65,
+                              max: 1.30,
+                              onChanged: ctrl.setVirtualSetPersonScale,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${(cfg.personScale * 100).round()}%',
+                          style: const TextStyle(
+                            fontSize: 8.5,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        const Text(
+                          'Recorte',
+                          style: TextStyle(fontSize: 8.5, color: Colors.white70),
+                        ),
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 2.2,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 5.5,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 9,
+                              ),
+                              activeTrackColor: const Color(0xFFF59E0B),
+                              inactiveTrackColor: Colors.white12,
+                              thumbColor: const Color(0xFFFBBF24),
+                            ),
+                            child: Slider(
+                              value: cfg.keyerSensitivity,
+                              min: 0.15,
+                              max: 0.90,
+                              onChanged: ctrl.setVirtualSetKeyerSensitivity,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${(cfg.keyerSensitivity * 100).round()}%',
+                          style: const TextStyle(
+                            fontSize: 8.5,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
 
                   const SizedBox(height: 7),
 

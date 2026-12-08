@@ -53,12 +53,46 @@ class DirectorWebRTCService {
       }
     }
 
-    final answer = await pc.createAnswer({
+    final rawAnswer = await pc.createAnswer({
       'offerToReceiveAudio': true,
       'offerToReceiveVideo': true,
     });
+    final boostedSdp = _boostInboundVideoBitrate(rawAnswer.sdp ?? '', 8500);
+    final answer = RTCSessionDescription(boostedSdp, rawAnswer.type);
     await pc.setLocalDescription(answer);
     return answer;
+  }
+
+  String _boostInboundVideoBitrate(String sdp, int maxKbps) {
+    if (sdp.isEmpty) return sdp;
+    final lines = sdp.split('\r\n');
+    final out = <String>[];
+    bool inVideo = false;
+    bool addedBw = false;
+    for (final line in lines) {
+      if (line.startsWith('m=video')) {
+        inVideo = true;
+        addedBw = false;
+        out.add(line);
+        continue;
+      }
+      if (line.startsWith('m=') && !line.startsWith('m=video')) {
+        inVideo = false;
+      }
+      if (inVideo && line.startsWith('b=AS:')) {
+        out.add('b=AS:$maxKbps');
+        addedBw = true;
+        continue;
+      }
+      if (inVideo && line.startsWith('c=IN ') && !addedBw) {
+        out.add(line);
+        out.add('b=AS:$maxKbps');
+        addedBw = true;
+        continue;
+      }
+      out.add(line);
+    }
+    return out.join('\r\n');
   }
 
   Future<void> addIceCandidate(

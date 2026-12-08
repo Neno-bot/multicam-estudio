@@ -79,9 +79,9 @@ class ScreenRecordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                val width = intent.getIntExtra(EXTRA_WIDTH, 1280)
-                val height = intent.getIntExtra(EXTRA_HEIGHT, 720)
-                val bitrate = intent.getIntExtra(EXTRA_BITRATE, 4_000_000)
+                val width = intent.getIntExtra(EXTRA_WIDTH, 1920)
+                val height = intent.getIntExtra(EXTRA_HEIGHT, 1080)
+                val bitrate = intent.getIntExtra(EXTRA_BITRATE, 10_000_000)
                 val audioEnabled = intent.getBooleanExtra(EXTRA_AUDIO_ENABLED, true)
 
                 startForegroundWithTypes(audioEnabled)
@@ -143,9 +143,9 @@ class ScreenRecordService : Service() {
             }
             val audioSource: AudioSource = micSource ?: NoAudioSource()
             val stream = GenericStream(applicationContext, noopConnectChecker, videoSource, audioSource)
-            stream.getGlInterface().setForceRender(true, 24)
+            stream.getGlInterface().setForceRender(true, 30)
 
-            val videoOk = stream.prepareVideo(width, height, bitrate, 24, 2, 0)
+            val videoOk = stream.prepareVideo(width, height, bitrate, 30, 1, 0)
             val audioOk = if (useAudio) {
                 DirectorAudioRouter.prepareStreamAudio(stream, applicationContext)
             } else {

@@ -21,9 +21,9 @@ class ProgramCanvasVideoSource : VideoSource() {
 
     override fun start(surfaceTexture: SurfaceTexture) {
         this.surfaceTexture = surfaceTexture
-        val w = if (width > 0) width else 1280
-        val h = if (height > 0) height else 720
-        val targetFps = if (fps > 0) fps else 25
+        val w = if (width > 0) width else 1920
+        val h = if (height > 0) height else 1080
+        val targetFps = if (fps > 0) fps else 30
 
         surfaceTexture.setDefaultBufferSize(w, h)
         val outSurface = Surface(surfaceTexture)

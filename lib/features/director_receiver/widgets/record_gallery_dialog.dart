@@ -26,7 +26,7 @@ class RecordGalleryDialog extends StatefulWidget {
 }
 
 class _RecordGalleryDialogState extends State<RecordGalleryDialog> {
-  bool _is1080p = false;
+  bool _is1080p = true;
   bool _audioEnabled = true;
   bool _enterCleanMode = false;
 
@@ -35,7 +35,7 @@ class _RecordGalleryDialogState extends State<RecordGalleryDialog> {
       GalleryRecordConfig(
         width: _is1080p ? 1920 : 1280,
         height: _is1080p ? 1080 : 720,
-        bitrateKbps: _is1080p ? 6000 : 4000,
+        bitrateKbps: _is1080p ? 10000 : 6000,
         audioEnabled: _audioEnabled,
         enterCleanMode: _enterCleanMode,
       ),
@@ -106,14 +106,14 @@ class _RecordGalleryDialogState extends State<RecordGalleryDialog> {
                   const SizedBox(width: 10),
                   ChoiceChip(
                     visualDensity: VisualDensity.compact,
-                    label: const Text('720p HD (Recomendado)'),
+                    label: const Text('720p HD (6 Mbps)'),
                     selected: !_is1080p,
                     onSelected: (_) => setState(() => _is1080p = false),
                   ),
                   const SizedBox(width: 8),
                   ChoiceChip(
                     visualDensity: VisualDensity.compact,
-                    label: const Text('1080p Full HD'),
+                    label: const Text('1080p Full HD (Nítido)'),
                     selected: _is1080p,
                     onSelected: (_) => setState(() => _is1080p = true),
                   ),

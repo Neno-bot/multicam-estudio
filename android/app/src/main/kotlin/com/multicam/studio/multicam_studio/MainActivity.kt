@@ -18,11 +18,13 @@ class MainActivity : FlutterActivity() {
         private const val RECORDER_METHOD_CHANNEL = "com.nenocam.studio/recorder"
         private const val RECORDER_EVENT_CHANNEL = "com.nenocam.studio/recorder_events"
         private const val AUDIO_METER_EVENT_CHANNEL = "com.nenocam.studio/audio_meter"
+        private const val VIRTUAL_SET_KEYER_CHANNEL = "com.nenocam.studio/virtual_set_keyer"
     }
 
     private var eventSink: EventChannel.EventSink? = null
     private var recorderEventSink: EventChannel.EventSink? = null
     private var audioMeterSink: EventChannel.EventSink? = null
+    private var virtualSetKeyer: VirtualSetKeyer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val audioMeterTicker = object : Runnable {
@@ -67,6 +69,8 @@ class MainActivity : FlutterActivity() {
         audioMeterSink = null
         DirectorAudioRouter.stopIdleMeter(keepWanted = false)
         BackgroundAudioDeck.stopPlayback()
+        virtualSetKeyer?.release()
+        virtualSetKeyer = null
         ProgramCanvasCapture.detachActivity(this)
         super.onDestroy()
     }
@@ -270,6 +274,45 @@ class MainActivity : FlutterActivity() {
 
                     "isRecording" -> {
                         result.success(ScreenRecordService.isRecording)
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+
+        // --- Canal nativo de Recorte de Persona / Chroma Key para SET 3D ---
+        val keyer = VirtualSetKeyer(flutterEngine.renderer)
+        virtualSetKeyer = keyer
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VIRTUAL_SET_KEYER_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startKeyer" -> {
+                        val trackId = call.argument<String>("trackId")
+                        val mode = call.argument<String>("mode") ?: "ai_person"
+                        val sensitivity = call.argument<Double>("sensitivity")?.toFloat() ?: 0.52f
+                        val smoothness = call.argument<Double>("smoothness")?.toFloat() ?: 0.18f
+                        if (trackId.isNullOrBlank()) {
+                            result.success(null)
+                            return@setMethodCallHandler
+                        }
+                        result.success(keyer.start(trackId, mode, sensitivity, smoothness))
+                    }
+
+                    "updateConfig" -> {
+                        val mode = call.argument<String>("mode")
+                        val sensitivity = call.argument<Double>("sensitivity")?.toFloat()
+                        val smoothness = call.argument<Double>("smoothness")?.toFloat()
+                        keyer.updateConfig(mode, sensitivity, smoothness)
+                        result.success(keyer.getStatus())
+                    }
+
+                    "getStatus" -> {
+                        result.success(keyer.getStatus())
+                    }
+
+                    "stopKeyer" -> {
+                        keyer.stop()
+                        result.success(true)
                     }
 
                     else -> result.notImplemented()

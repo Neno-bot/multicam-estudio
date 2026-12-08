@@ -32,6 +32,7 @@ import '../../services/storage/overlay_layers_store.dart';
 import '../../services/storage/rtmp_profile_store.dart';
 import '../../services/storage/virtual_set_store.dart';
 import '../../services/streaming/rtmp_stream_service.dart';
+import '../../services/virtual_set/virtual_set_keyer_service.dart';
 import '../../services/webrtc/director_webrtc_service.dart';
 
 enum DirectorSideTab { pauta, overlays, rotulo, tv, mixer, virtualSet }
@@ -50,6 +51,7 @@ class DirectorController extends ChangeNotifier {
   final RtmpProfileStore _rtmpProfileStore = RtmpProfileStore();
   final AudioMixerStore _audioMixerStore = AudioMixerStore();
   final VirtualSetStore _virtualSetStore = VirtualSetStore();
+  final VirtualSetKeyerService _virtualSetKeyer = VirtualSetKeyerService();
   final ImagePicker _imagePicker = ImagePicker();
   final Uuid _uuid = const Uuid();
 
@@ -102,6 +104,11 @@ class DirectorController extends ChangeNotifier {
   List<CustomVirtualSetItem> _customVirtualSets = const [];
   VideoPlayerController? _virtualSetVideoController;
   String? _loadedVirtualSetVideoPath;
+  int? _virtualSetKeyedTextureId;
+  double _virtualSetKeyedAspectRatio = 16.0 / 9.0;
+  String? _activeKeyedTrackId;
+  Timer? _keyerRetryTimer;
+  int _keyerRetryAttempts = 0;
 
   // v1.3-v1.4: Bandeja de Pauta Switcher (Múltiples imágenes + videos a la palma de la mano)
   final List<MediaCueItem> _mediaCues = [];
@@ -182,6 +189,8 @@ class DirectorController extends ChangeNotifier {
   }
   VideoPlayerController? get virtualSetVideoController =>
       _virtualSetVideoController;
+  int? get virtualSetKeyedTextureId => _virtualSetKeyedTextureId;
+  double get virtualSetKeyedAspectRatio => _virtualSetKeyedAspectRatio;
   int get activeTvExtrasCount =>
       (_countdownConfig.isVisible ? 1 : 0) +
       (_tickerConfig.isVisible && _tickerConfig.hasActiveText ? 1 : 0);
@@ -822,8 +831,10 @@ class DirectorController extends ChangeNotifier {
     _virtualSetConfig = _virtualSetConfig.copyWith(isEnabled: enabled);
     if (!enabled) {
       await _disposeVirtualSetVideo();
+      await _stopVirtualSetKeyer();
     } else {
       await _ensureCustomVirtualSetVideoIfNeeded();
+      await _syncVirtualSetKeyer();
     }
     _safeNotify();
   }
@@ -835,6 +846,7 @@ class DirectorController extends ChangeNotifier {
       builtInSet: set,
       clearCustomSet: true,
     );
+    await _syncVirtualSetKeyer();
     _safeNotify();
   }
 
@@ -844,11 +856,13 @@ class DirectorController extends ChangeNotifier {
       customSetId: setId,
     );
     await _ensureCustomVirtualSetVideoIfNeeded();
+    await _syncVirtualSetKeyer();
     _safeNotify();
   }
 
-  void setVirtualSetCameraMode(VirtualSetCameraMode mode) {
+  Future<void> setVirtualSetCameraMode(VirtualSetCameraMode mode) async {
     _virtualSetConfig = _virtualSetConfig.copyWith(cameraMode: mode);
+    await _syncVirtualSetKeyer();
     _safeNotify();
   }
 
@@ -877,6 +891,89 @@ class DirectorController extends ChangeNotifier {
     _virtualSetConfig =
         _virtualSetConfig.copyWith(zoomLevel: zoom.clamp(1.0, 1.45));
     _safeNotify();
+  }
+
+  void setVirtualSetKeyerSensitivity(double sensitivity) {
+    final clamped = sensitivity.clamp(0.15, 0.90);
+    _virtualSetConfig = _virtualSetConfig.copyWith(keyerSensitivity: clamped);
+    if (_virtualSetConfig.isEnabled && _virtualSetConfig.cameraMode.usesKeyer) {
+      _virtualSetKeyer.updateConfig(
+        mode: _virtualSetConfig.cameraMode.nativeKeyerMode,
+        sensitivity: clamped,
+        smoothness: _virtualSetConfig.keyerSmoothness,
+      );
+    }
+    _safeNotify();
+  }
+
+  void setVirtualSetPersonScale(double scale) {
+    _virtualSetConfig =
+        _virtualSetConfig.copyWith(personScale: scale.clamp(0.65, 1.30));
+    _safeNotify();
+  }
+
+  Future<void> _stopVirtualSetKeyer() async {
+    _keyerRetryTimer?.cancel();
+    _keyerRetryTimer = null;
+    _keyerRetryAttempts = 0;
+    _activeKeyedTrackId = null;
+    if (_virtualSetKeyedTextureId != null) {
+      _virtualSetKeyedTextureId = null;
+    }
+    await _virtualSetKeyer.stopKeyer();
+  }
+
+  Future<void> _syncVirtualSetKeyer() async {
+    if (_isDisposed) return;
+    final mode = _virtualSetConfig.cameraMode;
+    final nativeMode = mode.nativeKeyerMode;
+    final activeCam = activeLiveCamera;
+    final videoTracks = activeCam?.stream?.getVideoTracks() ?? const [];
+    final String? trackId =
+        videoTracks.isNotEmpty ? videoTracks.first.id : null;
+
+    if (!_virtualSetConfig.isEnabled ||
+        nativeMode == null ||
+        trackId == null ||
+        trackId.isEmpty) {
+      await _stopVirtualSetKeyer();
+      return;
+    }
+
+    if (_activeKeyedTrackId == trackId && _virtualSetKeyedTextureId != null) {
+      await _virtualSetKeyer.updateConfig(
+        mode: nativeMode,
+        sensitivity: _virtualSetConfig.keyerSensitivity,
+        smoothness: _virtualSetConfig.keyerSmoothness,
+      );
+      return;
+    }
+
+    _keyerRetryTimer?.cancel();
+    _keyerRetryTimer = null;
+
+    final res = await _virtualSetKeyer.startKeyer(
+      trackId: trackId,
+      mode: nativeMode,
+      sensitivity: _virtualSetConfig.keyerSensitivity,
+      smoothness: _virtualSetConfig.keyerSmoothness,
+    );
+    if (_isDisposed) return;
+
+    if (res != null) {
+      _activeKeyedTrackId = trackId;
+      _virtualSetKeyedTextureId = res.textureId;
+      _virtualSetKeyedAspectRatio = res.aspectRatio;
+      _keyerRetryAttempts = 0;
+      _safeNotify();
+    } else if (_keyerRetryAttempts < 6) {
+      _keyerRetryAttempts++;
+      _keyerRetryTimer = Timer(const Duration(milliseconds: 350), () {
+        if (!_isDisposed) {
+          _syncVirtualSetKeyer();
+        }
+      });
+    }
   }
 
   Future<void> addCustomVirtualSetImage() async {
@@ -2034,6 +2131,7 @@ class DirectorController extends ChangeNotifier {
         } else {
           if (_activeLiveCameraId == cameraNode.id) {
             programRenderer.srcObject = stream;
+            _syncVirtualSetKeyer();
           } else {
             if (_secondaryCameraId == null || _secondaryCameraId == cameraNode.id) {
               _secondaryCameraId = cameraNode.id;
@@ -2149,6 +2247,7 @@ class DirectorController extends ChangeNotifier {
       _ensureSecondaryCamera();
       _syncAudioRouting();
       _broadcastCurrentTally();
+      await _syncVirtualSetKeyer();
 
       if (_recorder.isRecording && node.stream != null) {
         try {
@@ -2553,6 +2652,7 @@ class DirectorController extends ChangeNotifier {
         }
         _activeLiveCameraId = null;
         programRenderer.srcObject = null;
+        await _stopVirtualSetKeyer();
         _broadcastCurrentTally();
       }
     } else {
@@ -2586,6 +2686,8 @@ class DirectorController extends ChangeNotifier {
     }
     _disposeLocalVideo();
     _disposeVirtualSetVideo();
+    _keyerRetryTimer?.cancel();
+    _virtualSetKeyer.stopKeyer();
     _rtmpService.stopAudioTrack();
     for (final vc in _overlayVideoControllers.values) {
       vc.dispose();

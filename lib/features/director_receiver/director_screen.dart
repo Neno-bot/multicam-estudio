@@ -239,6 +239,8 @@ class _DirectorViewState extends State<_DirectorView> {
       virtualSetConfig: ctrl.virtualSetConfig,
       activeCustomVirtualSet: ctrl.activeCustomVirtualSet,
       virtualSetVideoController: ctrl.virtualSetVideoController,
+      virtualSetKeyedTextureId: ctrl.virtualSetKeyedTextureId,
+      virtualSetKeyedAspectRatio: ctrl.virtualSetKeyedAspectRatio,
       imageOverlay: ctrl.imageOverlay,
       overlayLayers: ctrl.overlayLayers,
       overlayVideoControllerFor: ctrl.overlayVideoControllerFor,

@@ -32,9 +32,9 @@ class GalleryRecorderService {
   }
 
   Future<void> startRecording({
-    int width = 1280,
-    int height = 720,
-    int bitrateKbps = 4000,
+    int width = 1920,
+    int height = 1080,
+    int bitrateKbps = 10000,
     bool audioEnabled = true,
   }) async {
     await _methodChannel.invokeMethod<bool>('startRecording', {

@@ -5,7 +5,7 @@ enum VideoQualityProfile {
     width: 854,
     height: 480,
     frameRate: 30,
-    maxBitrateKbps: 1200,
+    maxBitrateKbps: 2000,
   ),
   hd720p(
     id: '720p',
@@ -13,7 +13,7 @@ enum VideoQualityProfile {
     width: 1280,
     height: 720,
     frameRate: 30,
-    maxBitrateKbps: 2800,
+    maxBitrateKbps: 4800,
   ),
   fhd1080p(
     id: '1080p',
@@ -21,7 +21,7 @@ enum VideoQualityProfile {
     width: 1920,
     height: 1080,
     frameRate: 30,
-    maxBitrateKbps: 5500,
+    maxBitrateKbps: 8500,
   );
 
   final String id;
@@ -43,7 +43,7 @@ enum VideoQualityProfile {
   static VideoQualityProfile fromId(String? id) {
     return VideoQualityProfile.values.firstWhere(
       (p) => p.id == id,
-      orElse: () => VideoQualityProfile.hd720p,
+      orElse: () => VideoQualityProfile.fhd1080p,
     );
   }
 }

@@ -121,7 +121,7 @@ object ProgramCanvasCapture {
         private val targetSurface: Surface,
         private val outWidth: Int,
         private val outHeight: Int,
-        private val fps: Int = 24,
+        private val fps: Int = 30,
     ) {
         private val running = AtomicBoolean(false)
         private val inFlight = AtomicBoolean(false)
@@ -130,9 +130,11 @@ object ProgramCanvasCapture {
         private val mainHandler = Handler(Looper.getMainLooper())
         private var copyBitmap: Bitmap? = null
         private var hasValidFrame: Boolean = false
-        private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val paint = Paint(
+            Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG,
+        )
         private val destRect = Rect(0, 0, outWidth, outHeight)
-        private val frameIntervalMs = (1000L / fps.coerceIn(10, 30)).coerceAtLeast(41L)
+        private val frameIntervalMs = (1000L / fps.coerceIn(10, 30)).coerceAtLeast(33L)
 
         private val tickRunnable = object : Runnable {
             override fun run() {
@@ -207,8 +209,8 @@ object ProgramCanvasCapture {
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val targetW = rect.width().coerceAtMost(outWidth.coerceAtMost(1280)).coerceAtLeast(16)
-                val targetH = rect.height().coerceAtMost(outHeight.coerceAtMost(720)).coerceAtLeast(16)
+                val targetW = rect.width().coerceAtMost(outWidth.coerceAtMost(1920)).coerceAtLeast(16)
+                val targetH = rect.height().coerceAtMost(outHeight.coerceAtMost(1080)).coerceAtLeast(16)
                 val bmp = ensureBitmap(targetW, targetH)
                 try {
                     PixelCopy.request(
