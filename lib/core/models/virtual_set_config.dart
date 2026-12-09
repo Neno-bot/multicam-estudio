@@ -6,6 +6,7 @@ enum BuiltInVirtualSet {
     baseScale: 1.54,
     yAlign: 0.88,
     ledTopFraction: 0.09,
+    lightWrapRgb: 0x38BDF8,
   ),
   sports(
     'Deportes',
@@ -13,6 +14,7 @@ enum BuiltInVirtualSet {
     baseScale: 1.56,
     yAlign: 0.92,
     ledTopFraction: 0.09,
+    lightWrapRgb: 0x2563EB,
   ),
   christian(
     'Canal Cristiano',
@@ -20,6 +22,7 @@ enum BuiltInVirtualSet {
     baseScale: 1.50,
     yAlign: 0.88,
     ledTopFraction: 0.11,
+    lightWrapRgb: 0xF59E0B,
   ),
   liveMusic(
     'En Vivo Músicos',
@@ -27,6 +30,7 @@ enum BuiltInVirtualSet {
     baseScale: 1.62,
     yAlign: 0.94,
     ledTopFraction: 0.13,
+    lightWrapRgb: 0x8B5CF6,
   ),
   podcast(
     'Podcast',
@@ -34,6 +38,7 @@ enum BuiltInVirtualSet {
     baseScale: 1.46,
     yAlign: 0.80,
     ledTopFraction: 0.08,
+    lightWrapRgb: 0xF59E0B,
   );
 
   final String label;
@@ -41,6 +46,7 @@ enum BuiltInVirtualSet {
   final double baseScale;
   final double yAlign;
   final double ledTopFraction;
+  final int lightWrapRgb;
 
   const BuiltInVirtualSet(
     this.label,
@@ -48,6 +54,7 @@ enum BuiltInVirtualSet {
     required this.baseScale,
     required this.yAlign,
     required this.ledTopFraction,
+    required this.lightWrapRgb,
   });
 
   static BuiltInVirtualSet fromName(String? raw) {
@@ -58,12 +65,29 @@ enum BuiltInVirtualSet {
   }
 }
 
-/// Cómo se integra la cámara real de las personas con el Escenario 3D:
-/// - Persona en Set (IA sin tela verde): recorta a la persona en tiempo real y la coloca
-///   directamente delante del Estudio TV 3D o de tu foto/video personalizado.
-/// - Chroma Verde / Azul: calidad broadcast con tela verde o azul (supresión de rebote).
-/// - Pantalla LED: coloca la cámara completa dentro de la pantalla central del estudio.
-/// - Solo Escenario: set vacío animado para intros o pausas.
+/// Escritorios / Mesas de TV fotorrealistas en primer plano (100% QUITABLES — por defecto 'Sin Mesa')
+enum VirtualStudioDesk {
+  none('Sin Mesa', null),
+  newsGlass('Noticiero', 'assets/virtual_desks/desk_noticiero.png'),
+  sportsLed('Deportes', 'assets/virtual_desks/desk_deportes.png'),
+  podcastWood('Podcast', 'assets/virtual_desks/desk_podcast.png'),
+  christianPodium('Púlpito', 'assets/virtual_desks/desk_cristiano.png');
+
+  final String label;
+  final String? assetPath;
+  const VirtualStudioDesk(this.label, this.assetPath);
+
+  bool get hasDesk => assetPath != null;
+
+  static VirtualStudioDesk fromName(String? raw) {
+    for (final d in VirtualStudioDesk.values) {
+      if (d.name == raw) return d;
+    }
+    return VirtualStudioDesk.none;
+  }
+}
+
+/// Cómo se integra la cámara real de las personas con el Escenario 3D
 enum VirtualSetCameraMode {
   personAi('Persona en Set', nativeKeyerMode: 'ai_person'),
   chromaGreen('Chroma Verde', nativeKeyerMode: 'chroma_green'),
@@ -143,9 +167,12 @@ class VirtualSetConfig {
   final bool particlesEnabled;
   final double lightIntensity; // 0.2 .. 1.0
   final double zoomLevel; // 1.0 .. 1.45
-  final double keyerSensitivity; // 0.15 .. 0.90 (umbral recorte persona / chroma)
-  final double keyerSmoothness; // 0.05 .. 0.40 (suavizado de borde)
-  final double personScale; // 0.65 .. 1.30 (escala de la persona dentro del set)
+  final double keyerSensitivity; // 0.15 .. 0.90
+  final double keyerSmoothness; // 0.05 .. 0.40
+  final double personScale; // 0.65 .. 1.30
+  final VirtualStudioDesk desk; // Quitable en 1 toque (por defecto none)
+  final double deskScale; // 0.70 .. 1.30
+  final bool lightWrapEnabled; // Luz de borde ambiental del estudio sobre hombros/cabello
 
   const VirtualSetConfig({
     this.isEnabled = false,
@@ -160,6 +187,9 @@ class VirtualSetConfig {
     this.keyerSensitivity = 0.45,
     this.keyerSmoothness = 0.18,
     this.personScale = 1.0,
+    this.desk = VirtualStudioDesk.none,
+    this.deskScale = 1.0,
+    this.lightWrapEnabled = true,
   });
 
   VirtualSetConfig copyWith({
@@ -176,6 +206,9 @@ class VirtualSetConfig {
     double? keyerSensitivity,
     double? keyerSmoothness,
     double? personScale,
+    VirtualStudioDesk? desk,
+    double? deskScale,
+    bool? lightWrapEnabled,
   }) {
     return VirtualSetConfig(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -191,6 +224,9 @@ class VirtualSetConfig {
       keyerSensitivity: keyerSensitivity ?? this.keyerSensitivity,
       keyerSmoothness: keyerSmoothness ?? this.keyerSmoothness,
       personScale: personScale ?? this.personScale,
+      desk: desk ?? this.desk,
+      deskScale: deskScale ?? this.deskScale,
+      lightWrapEnabled: lightWrapEnabled ?? this.lightWrapEnabled,
     );
   }
 }

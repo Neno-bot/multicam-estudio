@@ -628,6 +628,20 @@ class DirectorController extends ChangeNotifier {
     _safeNotify();
   }
 
+  int get effectiveAudioSyncDelayMs {
+    if (!_audioMixerConfig.autoAudioSync) {
+      return _audioMixerConfig.audioSyncDelayMs;
+    }
+    if (_virtualSetConfig.isEnabled &&
+        _virtualSetConfig.cameraMode == VirtualSetCameraMode.personAi) {
+      return 280;
+    }
+    if (_virtualSetConfig.isEnabled && _virtualSetConfig.cameraMode.usesKeyer) {
+      return 160;
+    }
+    return 110;
+  }
+
   void _syncNativeAudioMixer() {
     _rtmpService.setAudioMixerConfig(
       enabled: _audioMixerConfig.isEnabled,
@@ -638,6 +652,9 @@ class DirectorController extends ChangeNotifier {
       autoDucking: _audioMixerConfig.autoDucking,
       monitorLocally: _audioMixerConfig.monitorLocally,
       loopEnabled: _audioMixerConfig.loopEnabled,
+      audioSyncDelayMs: effectiveAudioSyncDelayMs,
+      noiseGateEnabled: _audioMixerConfig.noiseGateEnabled,
+      noiseGateThreshold: _audioMixerConfig.noiseGateThreshold,
     );
   }
 
@@ -708,6 +725,40 @@ class DirectorController extends ChangeNotifier {
     _syncNativeAudioMixer();
     _safeNotify();
     _persistAudioMixer();
+  }
+
+  void setAutoAudioSync(bool enabled) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(
+      autoAudioSync: enabled,
+      audioSyncDelayMs: enabled
+          ? effectiveAudioSyncDelayMs
+          : _audioMixerConfig.audioSyncDelayMs,
+    );
+    _syncNativeAudioMixer();
+    _safeNotify();
+  }
+
+  void setAudioSyncDelayMs(int delayMs) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(
+      autoAudioSync: false,
+      audioSyncDelayMs: delayMs.clamp(0, 600),
+    );
+    _syncNativeAudioMixer();
+    _safeNotify();
+  }
+
+  void setNoiseGateEnabled(bool enabled) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(noiseGateEnabled: enabled);
+    _syncNativeAudioMixer();
+    _safeNotify();
+  }
+
+  void setNoiseGateThreshold(double threshold) {
+    _audioMixerConfig = _audioMixerConfig.copyWith(
+      noiseGateThreshold: threshold.clamp(0.01, 0.12),
+    );
+    _syncNativeAudioMixer();
+    _safeNotify();
   }
 
   /// Sube audios de fondo (MP3 / WAV / M4A / AAC / OGG) usando FileType.any para One UI 7
@@ -835,6 +886,7 @@ class DirectorController extends ChangeNotifier {
     if (!enabled) {
       await _disposeVirtualSetVideo();
       await _stopVirtualSetKeyer();
+      _syncNativeAudioMixer();
     } else {
       await _ensureCustomVirtualSetVideoIfNeeded();
       await _syncVirtualSetKeyer();
@@ -915,6 +967,29 @@ class DirectorController extends ChangeNotifier {
     _safeNotify();
   }
 
+  void setVirtualSetDesk(VirtualStudioDesk desk) {
+    _virtualSetConfig = _virtualSetConfig.copyWith(desk: desk);
+    _safeNotify();
+  }
+
+  void setVirtualSetDeskScale(double scale) {
+    _virtualSetConfig =
+        _virtualSetConfig.copyWith(deskScale: scale.clamp(0.70, 1.30));
+    _safeNotify();
+  }
+
+  void setVirtualSetLightWrap(bool enabled) {
+    _virtualSetConfig = _virtualSetConfig.copyWith(lightWrapEnabled: enabled);
+    if (_virtualSetConfig.isEnabled && _virtualSetConfig.cameraMode.usesKeyer) {
+      _virtualSetKeyer.updateConfig(
+        mode: _virtualSetConfig.cameraMode.nativeKeyerMode,
+        lightWrap: enabled,
+        lightWrapColor: _virtualSetConfig.builtInSet.lightWrapRgb,
+      );
+    }
+    _safeNotify();
+  }
+
   // === Filtros de Cámara en tiempo real (GPU) ===
   void selectVideoFilter(VideoFilterPreset preset) {
     _videoFilterConfig = _videoFilterConfig.copyWith(preset: preset);
@@ -939,6 +1014,12 @@ class DirectorController extends ChangeNotifier {
     _safeNotify();
   }
 
+  void setVideoFilterWarmth(double warmth) {
+    _videoFilterConfig =
+        _videoFilterConfig.copyWith(warmth: warmth.clamp(-0.20, 0.20));
+    _safeNotify();
+  }
+
   void resetVideoFilter() {
     _videoFilterConfig = const VideoFilterConfig();
     _safeNotify();
@@ -957,6 +1038,9 @@ class DirectorController extends ChangeNotifier {
 
   Future<void> _syncVirtualSetKeyer() async {
     if (_isDisposed) return;
+    // Sincronizar Auto Lip-Sync de voz con el modo actual del SET 3D
+    _syncNativeAudioMixer();
+
     final mode = _virtualSetConfig.cameraMode;
     final nativeMode = mode.nativeKeyerMode;
     final activeCam = activeLiveCamera;
@@ -977,6 +1061,8 @@ class DirectorController extends ChangeNotifier {
         mode: nativeMode,
         sensitivity: _virtualSetConfig.keyerSensitivity,
         smoothness: _virtualSetConfig.keyerSmoothness,
+        lightWrap: _virtualSetConfig.lightWrapEnabled,
+        lightWrapColor: _virtualSetConfig.builtInSet.lightWrapRgb,
       );
       return;
     }
@@ -989,6 +1075,8 @@ class DirectorController extends ChangeNotifier {
       mode: nativeMode,
       sensitivity: _virtualSetConfig.keyerSensitivity,
       smoothness: _virtualSetConfig.keyerSmoothness,
+      lightWrap: _virtualSetConfig.lightWrapEnabled,
+      lightWrapColor: _virtualSetConfig.builtInSet.lightWrapRgb,
     );
     if (_isDisposed) return;
 

@@ -305,6 +305,73 @@ class VirtualSetPanel extends StatelessWidget {
 
                   const SizedBox(height: 7),
 
+                  // === 2B. ESCRITORIO / MESA TV EN PRIMER PLANO (100% QUITABLE) ===
+                  Text(
+                    'MESA TV EN PRIMER PLANO (QUITABLE)',
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                      color: Colors.grey.shade400,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: VirtualStudioDesk.values.map((desk) {
+                      final sel = cfg.desk == desk;
+                      return _SetPill(
+                        label: desk.label,
+                        selected: sel,
+                        accent: desk == VirtualStudioDesk.none
+                            ? const Color(0xFF64748B)
+                            : const Color(0xFF0EA5E9),
+                        onTap: () => ctrl.setVirtualSetDesk(desk),
+                      );
+                    }).toList(),
+                  ),
+                  if (cfg.desk.hasDesk)
+                    Row(
+                      children: [
+                        const Text(
+                          'Mesa',
+                          style: TextStyle(fontSize: 8.5, color: Colors.white70),
+                        ),
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 2.2,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 5.5,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 9,
+                              ),
+                              activeTrackColor: const Color(0xFF0EA5E9),
+                              inactiveTrackColor: Colors.white12,
+                              thumbColor: const Color(0xFF38BDF8),
+                            ),
+                            child: Slider(
+                              value: cfg.deskScale,
+                              min: 0.70,
+                              max: 1.30,
+                              onChanged: ctrl.setVirtualSetDeskScale,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${(cfg.deskScale * 100).round()}%',
+                          style: const TextStyle(
+                            fontSize: 8.5,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                  const SizedBox(height: 7),
+
                   // === 3. MOVIMIENTO CINEMATOGRÁFICO, LUCES ROBÓTICAS Y PARTÍCULAS ===
                   Text(
                     'AMBIENTE VIVO EN BUCLE',
@@ -341,6 +408,14 @@ class VirtualSetPanel extends StatelessWidget {
                         onTap: () =>
                             ctrl.setVirtualSetParticles(!cfg.particlesEnabled),
                       ),
+                      if (cfg.cameraMode.usesKeyer)
+                        _SetPill(
+                          label: 'Luz Borde',
+                          selected: cfg.lightWrapEnabled,
+                          accent: const Color(0xFFEC4899),
+                          onTap: () => ctrl
+                              .setVirtualSetLightWrap(!cfg.lightWrapEnabled),
+                        ),
                     ],
                   ),
                   Row(

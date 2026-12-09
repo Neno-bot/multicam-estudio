@@ -258,8 +258,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.5.0 (Fix Cierre en SET 3D RVM + Filtros de Cámara GPU en Vivo)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director (y teléfonos cámara). Corrige el cierre automático de la app al activar SET 3D (memoria dinámica ONNX + bloqueo de SurfaceProducer + Crash-Guard automático) y agrega el nuevo módulo FILTROS con 8 filtros profesionales de color por GPU (Estudio TV, Piel Cálida, Cine Frío, Vívido HD, Noche Clara, Blanco y Negro, Vintage Cine) + Brillo y Contraste en vivo." \
+              --title "NenoCam Studio v2.6.0 (Sincronía Voz Lip-Sync + Puerta Ruido + 4 Mesas TV Quitables + Luz Borde)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director (y teléfonos cámara). Incluye Sincronía Automática de Voz (Lip-Sync 0-600 ms) y Puerta de Ruido para consola USB-C o micrófono inalámbrico, 4 mesas/púlpitos fotorrealistas en primer plano 100% quitables (Sin Mesa por defecto), Luz de Borde (Light Wrap) que integra a las personas con el color del estudio 3D, optimización 3x de FPS en recorte RVM y filtro Piel Pro + Calidez." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -269,7 +269,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.5.0 (Fix Cierre en SET 3D RVM + Filtros de Cámara GPU en Vivo)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director (y teléfonos cámara). Corrige el cierre automático de la app al activar SET 3D (memoria dinámica ONNX + bloqueo de SurfaceProducer + Crash-Guard automático) y agrega el nuevo módulo FILTROS con 8 filtros profesionales de color por GPU (Estudio TV, Piel Cálida, Cine Frío, Vívido HD, Noche Clara, Blanco y Negro, Vintage Cine) + Brillo y Contraste en vivo." \
+              --title "NenoCam Studio v2.6.0 (Sincronía Voz Lip-Sync + Puerta Ruido + 4 Mesas TV Quitables + Luz Borde)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director (y teléfonos cámara). Incluye Sincronía Automática de Voz (Lip-Sync 0-600 ms) y Puerta de Ruido para consola USB-C o micrófono inalámbrico, 4 mesas/púlpitos fotorrealistas en primer plano 100% quitables (Sin Mesa por defecto), Luz de Borde (Light Wrap) que integra a las personas con el color del estudio 3D, optimización 3x de FPS en recorte RVM y filtro Piel Pro + Calidez." \
               --latest
           fi

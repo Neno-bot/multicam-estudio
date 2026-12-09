@@ -129,6 +129,9 @@ class MainActivity : FlutterActivity() {
                             autoDucking = call.argument<Boolean>("autoDucking"),
                             monitorLocally = call.argument<Boolean>("monitorLocally"),
                             loopEnabled = call.argument<Boolean>("loopEnabled"),
+                            audioSyncDelayMs = call.argument<Int>("audioSyncDelayMs"),
+                            noiseGateEnabled = call.argument<Boolean>("noiseGateEnabled"),
+                            noiseGateThreshold = call.argument<Double>("noiseGateThreshold")?.toFloat(),
                         )
                         result.success(BackgroundAudioDeck.getStateSnapshot())
                     }
@@ -291,18 +294,31 @@ class MainActivity : FlutterActivity() {
                         val mode = call.argument<String>("mode") ?: "ai_person"
                         val sensitivity = call.argument<Double>("sensitivity")?.toFloat() ?: 0.45f
                         val smoothness = call.argument<Double>("smoothness")?.toFloat() ?: 0.18f
+                        val lightWrap = call.argument<Boolean>("lightWrap") ?: true
+                        val lightWrapColor = call.argument<Number>("lightWrapColor")?.toInt() ?: 0x38BDF8
                         if (trackId.isNullOrBlank()) {
                             result.success(null)
                             return@setMethodCallHandler
                         }
-                        result.success(keyer.start(trackId, mode, sensitivity, smoothness))
+                        result.success(
+                            keyer.start(
+                                trackId,
+                                mode,
+                                sensitivity,
+                                smoothness,
+                                lightWrap,
+                                lightWrapColor,
+                            ),
+                        )
                     }
 
                     "updateConfig" -> {
                         val mode = call.argument<String>("mode")
                         val sensitivity = call.argument<Double>("sensitivity")?.toFloat()
                         val smoothness = call.argument<Double>("smoothness")?.toFloat()
-                        keyer.updateConfig(mode, sensitivity, smoothness)
+                        val lightWrap = call.argument<Boolean>("lightWrap")
+                        val lightWrapColor = call.argument<Number>("lightWrapColor")?.toInt()
+                        keyer.updateConfig(mode, sensitivity, smoothness, lightWrap, lightWrapColor)
                         result.success(keyer.getStatus())
                     }
 

@@ -25,13 +25,13 @@ enum VideoFilterPreset {
     ],
   ),
   warmSkin(
-    'Piel Cálida',
-    'Luz dorada favorecedora',
+    'Piel Pro',
+    'Suaviza brillos y tono cálido',
     [0xFFF59E0B, 0xFF92400E],
     [
-      1.12, 0.04, -0.02, 0.0, 8.0,
-      0.02, 1.05, -0.02, 0.0, 4.0,
-      -0.02, -0.01, 0.92, 0.0, -2.0,
+      1.06, 0.05, -0.01, 0.0, 9.0,
+      0.03, 1.02, -0.01, 0.0, 5.0,
+      -0.01, 0.01, 0.93, 0.0, 2.0,
       0.0, 0.0, 0.0, 1.0, 0.0,
     ],
   ),
@@ -109,20 +109,23 @@ class VideoFilterConfig {
   final double intensity; // 0.0 .. 1.0
   final double brightness; // -0.25 .. +0.25
   final double contrast; // 0.75 .. 1.35
+  final double warmth; // -0.20 (frío) .. +0.20 (cálido)
 
   const VideoFilterConfig({
     this.preset = VideoFilterPreset.natural,
     this.intensity = 0.85,
     this.brightness = 0.0,
     this.contrast = 1.0,
+    this.warmth = 0.0,
   });
 
   bool get isActive =>
       (preset != VideoFilterPreset.natural && intensity > 0.01) ||
       brightness.abs() > 0.01 ||
-      (contrast - 1.0).abs() > 0.01;
+      (contrast - 1.0).abs() > 0.01 ||
+      warmth.abs() > 0.01;
 
-  /// Combina el preset interpolado por `intensity` con los ajustes manuales de `contrast` y `brightness`.
+  /// Combina el preset interpolado por `intensity` con `contrast`, `brightness` y `warmth`.
   List<double> buildColorMatrix() {
     final t = preset == VideoFilterPreset.natural
         ? 0.0
@@ -142,14 +145,19 @@ class VideoFilterConfig {
     final c = contrast.clamp(0.75, 1.35);
     final bOffset = brightness.clamp(-0.25, 0.25) * 255.0;
     final cOffset = (1.0 - c) * 128.0 + bOffset;
+    final w = warmth.clamp(-0.20, 0.20);
+    final rScale = 1.0 + w * 0.55;
+    final gScale = 1.0 + w * 0.12;
+    final bScale = 1.0 - w * 0.60;
+    final scales = [rScale, gScale, bScale];
 
-    // Aplicar contraste y brillo sobre filas R, G, B
     for (int row = 0; row < 3; row++) {
       final r = row * 5;
-      base[r] *= c;
-      base[r + 1] *= c;
-      base[r + 2] *= c;
-      base[r + 4] = base[r + 4] * c + cOffset;
+      final sc = c * scales[row];
+      base[r] *= sc;
+      base[r + 1] *= sc;
+      base[r + 2] *= sc;
+      base[r + 4] = base[r + 4] * sc + cOffset;
     }
     return base;
   }
@@ -159,12 +167,14 @@ class VideoFilterConfig {
     double? intensity,
     double? brightness,
     double? contrast,
+    double? warmth,
   }) {
     return VideoFilterConfig(
       preset: preset ?? this.preset,
       intensity: intensity ?? this.intensity,
       brightness: brightness ?? this.brightness,
       contrast: contrast ?? this.contrast,
+      warmth: warmth ?? this.warmth,
     );
   }
 }

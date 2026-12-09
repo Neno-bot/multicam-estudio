@@ -49,6 +49,15 @@ object BackgroundAudioDeck {
     var loopEnabled: Boolean = true
 
     @Volatile
+    var audioSyncDelayMs: Int = 110
+
+    @Volatile
+    var noiseGateEnabled: Boolean = false
+
+    @Volatile
+    var noiseGateThreshold: Float = 0.032f
+
+    @Volatile
     var isPlaying: Boolean = false
         private set
 
@@ -68,6 +77,15 @@ object BackgroundAudioDeck {
     @Volatile
     private var smoothDuckFactor: Float = 1.0f
 
+    @Volatile
+    private var smoothGateGain: Float = 1.0f
+
+    // Búfer circular de retardo Lip-Sync (0..600 ms) para alinear voz con labios en Live y Grabación
+    private const val DELAY_RING_SIZE = 131072
+    private val delayRing = ShortArray(DELAY_RING_SIZE)
+    private var delayWritePos: Int = 0
+    private var delayPrimed: Boolean = false
+
     // Búfer circular lock-free de PCM 16-bit (ya adaptado a sampleRate y canales del stream en vivo)
     private const val RING_SIZE = 131072 // ~1.36 s en 48 kHz estéreo
     private val ringBuffer = ShortArray(RING_SIZE)
@@ -86,12 +104,15 @@ object BackgroundAudioDeck {
         liveStreamSampleRate = sampleRate.coerceIn(16000, 48000)
         liveStreamChannels = if (isStereo) 2 else 1
         clearRingBuffer()
+        clearDelayBuffer()
     }
 
     fun setLiveAudioActive(active: Boolean) {
         liveAudioActive = active
         if (!active) {
             smoothDuckFactor = 1.0f
+            smoothGateGain = 1.0f
+            clearDelayBuffer()
         }
     }
 
@@ -104,6 +125,9 @@ object BackgroundAudioDeck {
         autoDucking: Boolean? = null,
         monitorLocally: Boolean? = null,
         loopEnabled: Boolean? = null,
+        audioSyncDelayMs: Int? = null,
+        noiseGateEnabled: Boolean? = null,
+        noiseGateThreshold: Float? = null,
     ) {
         enabled?.let { this.mixerEnabled = it }
         micGain?.let { this.micGain = it.coerceIn(0f, 1.8f) }
@@ -113,6 +137,9 @@ object BackgroundAudioDeck {
         autoDucking?.let { this.autoDucking = it }
         monitorLocally?.let { this.monitorLocally = it }
         loopEnabled?.let { this.loopEnabled = it }
+        audioSyncDelayMs?.let { this.audioSyncDelayMs = it.coerceIn(0, 600) }
+        noiseGateEnabled?.let { this.noiseGateEnabled = it }
+        noiseGateThreshold?.let { this.noiseGateThreshold = it.coerceIn(0.01f, 0.14f) }
     }
 
     fun playTrack(path: String) {
@@ -164,11 +191,20 @@ object BackgroundAudioDeck {
         "autoDucking" to autoDucking,
         "monitorLocally" to monitorLocally,
         "loopEnabled" to loopEnabled,
+        "audioSyncDelayMs" to audioSyncDelayMs,
+        "noiseGateEnabled" to noiseGateEnabled,
+        "noiseGateThreshold" to noiseGateThreshold.toDouble(),
     )
 
     private fun clearRingBuffer() {
         readPos = 0
         writePos = 0
+    }
+
+    private fun clearDelayBuffer() {
+        delayRing.fill(0)
+        delayWritePos = 0
+        delayPrimed = false
     }
 
     private fun availableToRead(): Int {
@@ -194,17 +230,26 @@ object BackgroundAudioDeck {
     }
 
     /**
-     * Mezcla en sitio (cero asignaciones por cuadro) el audio de micrófono + música de fondo.
-     * Si mixerEnabled == false, devuelve pcmBuffer intacto (100% bypass para Consola USB-C).
+     * Procesa en sitio (cero asignaciones por cuadro):
+     * 1. Puerta de Ruido opcional (silencia ruido de fondo cuando no hablan).
+     * 2. Mezcla micrófono + música de fondo (solo si mixerEnabled == true; si está OFF mantiene
+     *    ganancia 1.0 exacta para tu Consola USB-C).
+     * 3. Retardo Lip-Sync (0..600 ms) para alinear la voz exactamente con el movimiento de labios.
      */
     fun mixIntoLivePcm(pcmBuffer: ByteArray): ByteArray {
-        if (!mixerEnabled) return pcmBuffer
+        val delayMs = audioSyncDelayMs.coerceIn(0, 600)
+        val useGate = noiseGateEnabled
+        val useMixer = mixerEnabled
+        if (!useMixer && !useGate && delayMs <= 0) return pcmBuffer
+
         val len = pcmBuffer.size
         if (len < 2) return pcmBuffer
 
-        // 1. Medir nivel de voz entrante para Auto-Ducking suave
-        val effMic = if (micMuted) 0f else micGain
-        if (autoDucking && isPlaying && !musicMuted && effMic > 0.01f) {
+        val effMicBase = if (useMixer) (if (micMuted) 0f else micGain) else 1.0f
+
+        // 1. Medir RMS de entrada (usado tanto por Noise Gate como por Auto-Ducking)
+        var voiceRms = 0f
+        if ((useGate || (useMixer && autoDucking && isPlaying && !musicMuted)) && effMicBase > 0.01f) {
             var sumSq = 0.0
             var count = 0
             var i = 0
@@ -212,13 +257,29 @@ object BackgroundAudioDeck {
             while (i < limit) {
                 val lo = pcmBuffer[i].toInt() and 0xFF
                 val hi = pcmBuffer[i + 1].toInt()
-                val sample = ((hi shl 8) or lo) * effMic
+                val sample = ((hi shl 8) or lo) * effMicBase
                 val norm = sample / 32768.0
                 sumSq += norm * norm
                 count++
                 i += 4
             }
-            val voiceRms = if (count > 0) sqrt(sumSq / count).toFloat() else 0f
+            voiceRms = if (count > 0) sqrt(sumSq / count).toFloat() else 0f
+        }
+
+        // 2. Puerta de Ruido suave (ataque rápido <10ms para no cortar sílabas, cierre suave ~160ms)
+        if (useGate) {
+            val targetGate = if (voiceRms >= noiseGateThreshold) 1.0f else 0.06f
+            smoothGateGain = if (targetGate > smoothGateGain) {
+                smoothGateGain * 0.25f + targetGate * 0.75f
+            } else {
+                smoothGateGain * 0.88f + targetGate * 0.12f
+            }
+        } else {
+            smoothGateGain = 1.0f
+        }
+
+        // 3. Auto-Ducking de música de fondo
+        if (useMixer && autoDucking && isPlaying && !musicMuted && effMicBase > 0.01f) {
             val targetDuck = if (voiceRms > 0.045f) 0.30f else 1.0f
             smoothDuckFactor = if (targetDuck < smoothDuckFactor) {
                 smoothDuckFactor * 0.72f + targetDuck * 0.28f
@@ -229,8 +290,20 @@ object BackgroundAudioDeck {
             smoothDuckFactor = 1.0f
         }
 
-        val effMusic = if (!isPlaying || musicMuted) 0f else (musicGain * smoothDuckFactor)
-        val pullMusic = isPlaying
+        val effMic = effMicBase * smoothGateGain
+        val pullMusic = useMixer && isPlaying
+        val effMusic = if (!pullMusic || musicMuted) 0f else (musicGain * smoothDuckFactor)
+
+        // Calcular retardo Lip-Sync en muestras alineado a canales (evita intercambio L/R)
+        val ch = liveStreamChannels.coerceIn(1, 2)
+        val rawDelaySamples = ((delayMs.toLong() * liveStreamSampleRate) / 1000L).toInt() * ch
+        val delaySamples = (rawDelaySamples - (rawDelaySamples % ch))
+            .coerceIn(0, DELAY_RING_SIZE - 4096)
+        if (delaySamples > 0 && !delayPrimed) {
+            delayRing.fill(0)
+            delayWritePos = 0
+            delayPrimed = true
+        }
 
         var idx = 0
         val limit = len - 1
@@ -240,15 +313,31 @@ object BackgroundAudioDeck {
             val micSample = (hi shl 8) or lo
             val musicSample = if (pullMusic) popSample().toInt() else 0
 
-            var mixed = (micSample * effMic + musicSample * effMusic).roundToInt()
-            // Limitador suave contra distorsión digital
+            var mixed = if (useMixer || useGate) {
+                (micSample * effMic + musicSample * effMusic).roundToInt()
+            } else {
+                micSample
+            }
             if (mixed > 32767) {
                 mixed = 32767
             } else if (mixed < -32767) {
                 mixed = -32767
             }
-            pcmBuffer[idx] = (mixed and 0xFF).toByte()
-            pcmBuffer[idx + 1] = ((mixed shr 8) and 0xFF).toByte()
+
+            val outSample: Int
+            if (delaySamples > 0) {
+                delayRing[delayWritePos] = mixed.toShort()
+                var rPos = delayWritePos - delaySamples
+                if (rPos < 0) rPos += DELAY_RING_SIZE
+                outSample = delayRing[rPos].toInt()
+                delayWritePos++
+                if (delayWritePos >= DELAY_RING_SIZE) delayWritePos = 0
+            } else {
+                outSample = mixed
+            }
+
+            pcmBuffer[idx] = (outSample and 0xFF).toByte()
+            pcmBuffer[idx + 1] = ((outSample shr 8) and 0xFF).toByte()
             idx += 2
         }
         return pcmBuffer

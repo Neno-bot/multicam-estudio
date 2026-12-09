@@ -215,6 +215,17 @@ class VideoFilterPanel extends StatelessWidget {
                     onChanged: ctrl.setVideoFilterContrast,
                   ),
 
+                  _FilterSliderRow(
+                    label: 'Calidez',
+                    value: cfg.warmth,
+                    min: -0.20,
+                    max: 0.20,
+                    display:
+                        '${cfg.warmth >= 0 ? "+" : ""}${(cfg.warmth * 100).round()}%',
+                    color: const Color(0xFFFB923C),
+                    onChanged: ctrl.setVideoFilterWarmth,
+                  ),
+
                   const SizedBox(height: 4),
                   Text(
                     'Solo afecta al video de cámaras y escenario; tus Rótulos, Logo y Capas conservan sus colores originales.',

@@ -25,8 +25,8 @@ class AudioTrackItem {
   }
 }
 
-/// Estado del Mezclador de Audio interno opcional (cuando NO usas consola externa).
-/// Cuando isEnabled == false, la señal de tu Consola USB-C pasa 100% directa sin modificación.
+/// Estado del Mezclador de Audio interno opcional + Sincronía Voz (Lip-Sync) + Puerta de Ruido.
+/// Cuando isEnabled == false, el volumen de tu Consola USB-C pasa 100% intacto (ganancia 1.0).
 class AudioMixerConfig {
   final bool isEnabled;
   final double micGain; // 0.0 .. 1.8 (1.0 = 100%)
@@ -38,6 +38,10 @@ class AudioMixerConfig {
   final bool loopEnabled;
   final String? activeTrackId;
   final bool isPlaying;
+  final bool autoAudioSync; // Ajusta Lip-Sync automáticamente (280ms con RVM, 110ms normal)
+  final int audioSyncDelayMs; // 0 .. 600 ms
+  final bool noiseGateEnabled; // Silencia ruidos de ambiente cuando no hablan
+  final double noiseGateThreshold; // 0.01 .. 0.12
 
   const AudioMixerConfig({
     this.isEnabled = false,
@@ -50,6 +54,10 @@ class AudioMixerConfig {
     this.loopEnabled = true,
     this.activeTrackId,
     this.isPlaying = false,
+    this.autoAudioSync = true,
+    this.audioSyncDelayMs = 110,
+    this.noiseGateEnabled = false,
+    this.noiseGateThreshold = 0.032,
   });
 
   AudioMixerConfig copyWith({
@@ -64,6 +72,10 @@ class AudioMixerConfig {
     String? activeTrackId,
     bool clearActiveTrack = false,
     bool? isPlaying,
+    bool? autoAudioSync,
+    int? audioSyncDelayMs,
+    bool? noiseGateEnabled,
+    double? noiseGateThreshold,
   }) {
     return AudioMixerConfig(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -77,6 +89,10 @@ class AudioMixerConfig {
       activeTrackId:
           clearActiveTrack ? null : (activeTrackId ?? this.activeTrackId),
       isPlaying: isPlaying ?? this.isPlaying,
+      autoAudioSync: autoAudioSync ?? this.autoAudioSync,
+      audioSyncDelayMs: audioSyncDelayMs ?? this.audioSyncDelayMs,
+      noiseGateEnabled: noiseGateEnabled ?? this.noiseGateEnabled,
+      noiseGateThreshold: noiseGateThreshold ?? this.noiseGateThreshold,
     );
   }
 }

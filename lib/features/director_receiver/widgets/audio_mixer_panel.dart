@@ -102,6 +102,142 @@ class AudioMixerPanel extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // === SINCRONÍA DE VOZ (LIP-SYNC) Y PUERTA DE RUIDO (funciona con Consola y con Mic) ===
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(7, 6, 7, 4),
+                    margin: const EdgeInsets.only(bottom: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF161D2C),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFF38BDF8).withAlpha(90),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.sync_rounded,
+                              size: 13,
+                              color: Color(0xFF38BDF8),
+                            ),
+                            const SizedBox(width: 4),
+                            const Expanded(
+                              child: Text(
+                                'SINCRONÍA VOZ (LABIOS)',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 8.8,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${ctrl.effectiveAudioSyncDelayMs} ms',
+                              style: const TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF38BDF8),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            _MixerToggleChip(
+                              label: 'Auto Sync',
+                              icon: Icons.auto_awesome_rounded,
+                              selected: cfg.autoAudioSync,
+                              accent: const Color(0xFF38BDF8),
+                              onTap: () =>
+                                  ctrl.setAutoAudioSync(!cfg.autoAudioSync),
+                            ),
+                            _MixerToggleChip(
+                              label: 'Puerta Ruido',
+                              icon: Icons.graphic_eq_rounded,
+                              selected: cfg.noiseGateEnabled,
+                              accent: const Color(0xFF22C55E),
+                              onTap: () => ctrl
+                                  .setNoiseGateEnabled(!cfg.noiseGateEnabled),
+                            ),
+                          ],
+                        ),
+                        SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            trackHeight: 2.3,
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 5.5,
+                            ),
+                            overlayShape: const RoundSliderOverlayShape(
+                              overlayRadius: 9,
+                            ),
+                            activeTrackColor: const Color(0xFF38BDF8),
+                            inactiveTrackColor: Colors.white12,
+                            thumbColor: const Color(0xFF38BDF8),
+                          ),
+                          child: Slider(
+                            value: ctrl.effectiveAudioSyncDelayMs
+                                .toDouble()
+                                .clamp(0.0, 600.0),
+                            min: 0,
+                            max: 600,
+                            divisions: 60,
+                            onChanged: (v) =>
+                                ctrl.setAudioSyncDelayMs(v.round()),
+                          ),
+                        ),
+                        if (cfg.noiseGateEnabled)
+                          Row(
+                            children: [
+                              const Text(
+                                'Filtro Ruido',
+                                style: TextStyle(
+                                  fontSize: 8.2,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                              Expanded(
+                                child: SliderTheme(
+                                  data: SliderTheme.of(context).copyWith(
+                                    trackHeight: 2.2,
+                                    thumbShape: const RoundSliderThumbShape(
+                                      enabledThumbRadius: 5,
+                                    ),
+                                    overlayShape:
+                                        const RoundSliderOverlayShape(
+                                      overlayRadius: 9,
+                                    ),
+                                    activeTrackColor: const Color(0xFF22C55E),
+                                    inactiveTrackColor: Colors.white12,
+                                    thumbColor: const Color(0xFF4ADE80),
+                                  ),
+                                  child: Slider(
+                                    value: cfg.noiseGateThreshold,
+                                    min: 0.01,
+                                    max: 0.12,
+                                    onChanged: ctrl.setNoiseGateThreshold,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${(cfg.noiseGateThreshold * 1000).round()}',
+                                style: const TextStyle(
+                                  fontSize: 8.2,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+
                   // === CANAL 1: MICRÓFONO / RECEPTOR INALÁMBRICO ===
                   _ChannelSliderCard(
                     title: 'MIC / RECEPTOR',

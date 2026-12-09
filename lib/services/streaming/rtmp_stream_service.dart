@@ -80,6 +80,9 @@ class RtmpStreamService {
     bool? autoDucking,
     bool? monitorLocally,
     bool? loopEnabled,
+    int? audioSyncDelayMs,
+    bool? noiseGateEnabled,
+    double? noiseGateThreshold,
   }) async {
     try {
       await _methodChannel.invokeMethod<dynamic>('setAudioMixerConfig', {
@@ -91,6 +94,9 @@ class RtmpStreamService {
         if (autoDucking != null) 'autoDucking': autoDucking,
         if (monitorLocally != null) 'monitorLocally': monitorLocally,
         if (loopEnabled != null) 'loopEnabled': loopEnabled,
+        if (audioSyncDelayMs != null) 'audioSyncDelayMs': audioSyncDelayMs,
+        if (noiseGateEnabled != null) 'noiseGateEnabled': noiseGateEnabled,
+        if (noiseGateThreshold != null) 'noiseGateThreshold': noiseGateThreshold,
       });
     } catch (_) {}
   }

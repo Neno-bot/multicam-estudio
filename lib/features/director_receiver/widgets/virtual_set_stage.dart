@@ -301,7 +301,48 @@ class _VirtualSetStageState extends State<VirtualSetStage>
               ),
             ],
 
-            // === CAPA 3: Viñeta óptica cinematográfica ultra ligera ===
+            // === CAPA 3 (OPCIONAL Y QUITABLE): Escritorio / Mesa de TV 3D DELANTE de la persona ===
+            if (cfg.desk.hasDesk && cfg.desk.assetPath != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: -2,
+                child: IgnorePointer(
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      // Sombra suave realista en la base del escritorio para anclarlo al piso del set
+                      Container(
+                        width: (w * 0.96 * cfg.deskScale).clamp(w * 0.55, w * 1.25),
+                        height: h * 0.08,
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: const Alignment(0, 0.7),
+                            radius: 1.0,
+                            colors: [
+                              Colors.black.withAlpha(175),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: (w * 0.88 * cfg.deskScale).clamp(w * 0.50, w * 1.25),
+                        child: Image.asset(
+                          cfg.desk.assetPath!,
+                          fit: BoxFit.contain,
+                          alignment: Alignment.bottomCenter,
+                          filterQuality: FilterQuality.high,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            // === CAPA 4: Viñeta óptica cinematográfica ultra ligera ===
             IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(

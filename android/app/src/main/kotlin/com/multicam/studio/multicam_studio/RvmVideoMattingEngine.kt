@@ -198,6 +198,8 @@ class RvmVideoMattingEngine(private val context: Context) {
         outW: Int,
         outH: Int,
         sensitivity: Float,
+        lightWrapEnabled: Boolean = true,
+        lightWrapColor: Int = 0x38BDF8,
     ): Boolean {
         if (!isAvailable()) return false
         val ortEnv = env ?: return false
@@ -342,6 +344,8 @@ class RvmVideoMattingEngine(private val context: Context) {
             matW = matW,
             matH = matH,
             sensitivity = sensitivity,
+            lightWrapEnabled = lightWrapEnabled,
+            lightWrapColor = lightWrapColor,
         )
         return true
     }
@@ -364,6 +368,8 @@ class RvmVideoMattingEngine(private val context: Context) {
         matW: Int,
         matH: Int,
         sensitivity: Float,
+        lightWrapEnabled: Boolean,
+        lightWrapColor: Int,
     ) {
         val lo = (sensitivity - 0.35f).coerceIn(0.03f, 0.38f)
         val hi = (0.72f + sensitivity * 0.24f).coerceIn(0.75f, 0.96f)
@@ -373,6 +379,10 @@ class RvmVideoMattingEngine(private val context: Context) {
         val scaleY = (matH - 1).toFloat() / max(1, outH - 1).toFloat()
         val planeG = matW * matH
         val planeB = planeG * 2
+
+        val wrapR = ((lightWrapColor ushr 16) and 0xFF).toFloat()
+        val wrapG = ((lightWrapColor ushr 8) and 0xFF).toFloat()
+        val wrapB = (lightWrapColor and 0xFF).toFloat()
 
         for (y in 0 until outH) {
             val fy = y * scaleY
@@ -427,11 +437,23 @@ class RvmVideoMattingEngine(private val context: Context) {
                 val fgrB = (fgrArray[planeB + mIdx] * 255f).coerceIn(0f, 255f)
 
                 val edgeWeight = (1.0f - smoothAlpha) * 0.85f
-                val outR = (camR * (1f - edgeWeight) + fgrR * edgeWeight).toInt().coerceIn(0, 255)
-                val outG = (camG * (1f - edgeWeight) + fgrG * edgeWeight).toInt().coerceIn(0, 255)
-                val outB = (camB * (1f - edgeWeight) + fgrB * edgeWeight).toInt().coerceIn(0, 255)
+                var outR = camR * (1f - edgeWeight) + fgrR * edgeWeight
+                var outG = camG * (1f - edgeWeight) + fgrG * edgeWeight
+                var outB = camB * (1f - edgeWeight) + fgrB * edgeWeight
 
-                outPixels[idx] = (a shl 24) or (outR shl 16) or (outG shl 8) or outB
+                // Luz de Borde (Light Wrap): refleja suavemente la luz ambiental del estudio 3D
+                // en el contorno de 1-2px de hombros y cabello para integración realista de TV
+                if (lightWrapEnabled) {
+                    val wrapFactor = (1.0f - smoothAlpha) * 0.24f
+                    outR = outR * (1f - wrapFactor) + wrapR * wrapFactor
+                    outG = outG * (1f - wrapFactor) + wrapG * wrapFactor
+                    outB = outB * (1f - wrapFactor) + wrapB * wrapFactor
+                }
+
+                val rInt = outR.toInt().coerceIn(0, 255)
+                val gInt = outG.toInt().coerceIn(0, 255)
+                val bInt = outB.toInt().coerceIn(0, 255)
+                outPixels[idx] = (a shl 24) or (rInt shl 16) or (gInt shl 8) or bInt
             }
         }
     }

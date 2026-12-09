@@ -245,6 +245,9 @@ void main() {
       const mixer = AudioMixerConfig();
       expect(mixer.isEnabled, false);
       expect(mixer.autoDucking, true);
+      expect(mixer.autoAudioSync, true);
+      expect(mixer.audioSyncDelayMs, 110);
+      expect(mixer.noiseGateEnabled, false);
 
       const track = AudioTrackItem(
         id: 't1',
@@ -262,6 +265,10 @@ void main() {
       expect(vset.cameraMode.usesKeyer, true);
       expect(vset.zoomLevel, 1.0);
       expect(vset.personScale, 1.0);
+      expect(vset.desk, VirtualStudioDesk.none);
+      expect(vset.desk.hasDesk, false);
+      expect(vset.lightWrapEnabled, true);
+      expect(VirtualStudioDesk.values.length, 5);
       expect(BuiltInVirtualSet.values.length, 5);
       for (final s in BuiltInVirtualSet.values) {
         expect(s.assetPath.startsWith('assets/virtual_sets/set_'), true);
@@ -281,9 +288,10 @@ void main() {
       const vf = VideoFilterConfig();
       expect(vf.isActive, false);
       expect(vf.buildColorMatrix().length, 20);
-      final warm = vf.copyWith(preset: VideoFilterPreset.warmSkin);
+      final warm = vf.copyWith(preset: VideoFilterPreset.warmSkin, warmth: 0.12);
       expect(warm.isActive, true);
       expect(warm.buildColorMatrix().length, 20);
+      expect(vf.copyWith(warmth: -0.10).isActive, true);
     });
   });
 }

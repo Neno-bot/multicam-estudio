@@ -62,6 +62,12 @@ class VirtualSetKeyer(
     @Volatile
     private var smoothness: Float = 0.18f // 0.04 .. 0.45
 
+    @Volatile
+    private var lightWrapEnabled: Boolean = true
+
+    @Volatile
+    private var lightWrapColor: Int = 0x38BDF8
+
     private val frameBusy = AtomicBoolean(false)
     private val hasFirstFrame = AtomicBoolean(false)
 
@@ -86,10 +92,14 @@ class VirtualSetKeyer(
         mode: String,
         sensitivity: Float,
         smoothness: Float,
+        lightWrap: Boolean = true,
+        lightWrapColor: Int = 0x38BDF8,
     ): Map<String, Any>? {
         this.mode = mode
         this.sensitivity = sensitivity.coerceIn(0.15f, 0.90f)
         this.smoothness = smoothness.coerceIn(0.04f, 0.45f)
+        this.lightWrapEnabled = lightWrap
+        this.lightWrapColor = lightWrapColor
 
         val producer = ensureProducer() ?: return null
 
@@ -166,6 +176,8 @@ class VirtualSetKeyer(
         mode: String?,
         sensitivity: Float?,
         smoothness: Float?,
+        lightWrap: Boolean? = null,
+        lightWrapColor: Int? = null,
     ) {
         if (mode != null) {
             this.mode = mode
@@ -182,6 +194,12 @@ class VirtualSetKeyer(
         }
         if (smoothness != null) {
             this.smoothness = smoothness.coerceIn(0.04f, 0.45f)
+        }
+        if (lightWrap != null) {
+            this.lightWrapEnabled = lightWrap
+        }
+        if (lightWrapColor != null) {
+            this.lightWrapColor = lightWrapColor
         }
     }
 
@@ -479,60 +497,100 @@ class VirtualSetKeyer(
         val dstBmp = outBitmap ?: return
         val total = outW * outH
 
-        // 1. Decodificar I420 -> ARGB con rotación y escalado en un solo paso rápido
-        val invX = rotatedW.toFloat() / outW.toFloat()
-        val invY = rotatedH.toFloat() / outH.toFloat()
+        // 1. Decodificar I420 -> ARGB con aritmética entera 16.16 (sin switch ni floats por píxel: ~3x más rápido)
+        val stepXFP = ((rotatedW shl 16) / outW)
+        val stepYFP = ((rotatedH shl 16) / outH)
+        val ySize = yData.size
+        val uSize = uData.size
+        val vSize = vData.size
+        val maxRx = rotatedW - 1
+        val maxRy = rotatedH - 1
+        val maxSx = srcW - 1
+        val maxSy = srcH - 1
 
-        for (dy in 0 until outH) {
-            val ry = (dy * invY).toInt().coerceIn(0, rotatedH - 1)
-            val rowOff = dy * outW
-            for (dx in 0 until outW) {
-                val rx = (dx * invX).toInt().coerceIn(0, rotatedW - 1)
-                val sx: Int
-                val sy: Int
-                when (rotNorm) {
-                    90 -> {
-                        sx = ry
-                        sy = srcH - 1 - rx
+        if (rotNorm == 0) {
+            for (dy in 0 until outH) {
+                var sy = (dy * stepYFP) ushr 16
+                if (sy > maxSy) sy = maxSy
+                val yRow = sy * strideY
+                val uRow = (sy ushr 1) * strideU
+                val vRow = (sy ushr 1) * strideV
+                val rowOff = dy * outW
+                var accX = 0
+                for (dx in 0 until outW) {
+                    var sx = accX ushr 16
+                    accX += stepXFP
+                    if (sx > maxSx) sx = maxSx
+                    val yIdx = yRow + sx
+                    val halfX = sx ushr 1
+                    val uIdx = uRow + halfX
+                    val vIdx = vRow + halfX
+                    if (yIdx >= ySize || uIdx >= uSize || vIdx >= vSize) {
+                        srcPixels[rowOff + dx] = 0xFF000000.toInt()
+                        continue
                     }
-                    180 -> {
-                        sx = srcW - 1 - rx
-                        sy = srcH - 1 - ry
-                    }
-                    270 -> {
-                        sx = srcW - 1 - ry
-                        sy = rx
-                    }
-                    else -> {
-                        sx = rx
-                        sy = ry
-                    }
+                    val yVal = (yData[yIdx].toInt() and 0xFF) - 16
+                    val uVal = (uData[uIdx].toInt() and 0xFF) - 128
+                    val vVal = (vData[vIdx].toInt() and 0xFF) - 128
+                    val y1192 = if (yVal > 0) 1192 * yVal else 0
+                    var r = (y1192 + 1634 * vVal) shr 10
+                    var g = (y1192 - 833 * vVal - 400 * uVal) shr 10
+                    var b = (y1192 + 2066 * uVal) shr 10
+                    if (r < 0) r = 0 else if (r > 255) r = 255
+                    if (g < 0) g = 0 else if (g > 255) g = 255
+                    if (b < 0) b = 0 else if (b > 255) b = 255
+                    srcPixels[rowOff + dx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
                 }
-                val yIdx = sy * strideY + sx
-                val uvIdx = (sy shr 1) * strideU + (sx shr 1)
-                val vvIdx = (sy shr 1) * strideV + (sx shr 1)
-                if (yIdx >= yData.size || uvIdx >= uData.size || vvIdx >= vData.size) {
-                    srcPixels[rowOff + dx] = 0xFF000000.toInt()
-                    continue
+            }
+        } else {
+            for (dy in 0 until outH) {
+                var ry = (dy * stepYFP) ushr 16
+                if (ry > maxRy) ry = maxRy
+                val rowOff = dy * outW
+                var accX = 0
+                for (dx in 0 until outW) {
+                    var rx = accX ushr 16
+                    accX += stepXFP
+                    if (rx > maxRx) rx = maxRx
+                    val sx: Int
+                    val sy: Int
+                    when (rotNorm) {
+                        90 -> {
+                            sx = ry
+                            sy = maxSy - rx
+                        }
+                        180 -> {
+                            sx = maxSx - rx
+                            sy = maxSy - ry
+                        }
+                        else -> {
+                            sx = maxSx - ry
+                            sy = rx
+                        }
+                    }
+                    val yIdx = sy * strideY + sx
+                    val uIdx = (sy ushr 1) * strideU + (sx ushr 1)
+                    val vIdx = (sy ushr 1) * strideV + (sx ushr 1)
+                    if (yIdx >= ySize || uIdx >= uSize || vIdx >= vSize) {
+                        srcPixels[rowOff + dx] = 0xFF000000.toInt()
+                        continue
+                    }
+                    val yVal = (yData[yIdx].toInt() and 0xFF) - 16
+                    val uVal = (uData[uIdx].toInt() and 0xFF) - 128
+                    val vVal = (vData[vIdx].toInt() and 0xFF) - 128
+                    val y1192 = if (yVal > 0) 1192 * yVal else 0
+                    var r = (y1192 + 1634 * vVal) shr 10
+                    var g = (y1192 - 833 * vVal - 400 * uVal) shr 10
+                    var b = (y1192 + 2066 * uVal) shr 10
+                    if (r < 0) r = 0 else if (r > 255) r = 255
+                    if (g < 0) g = 0 else if (g > 255) g = 255
+                    if (b < 0) b = 0 else if (b > 255) b = 255
+                    srcPixels[rowOff + dx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
                 }
-                val yVal = (yData[yIdx].toInt() and 0xFF) - 16
-                val uVal = (uData[uvIdx].toInt() and 0xFF) - 128
-                val vVal = (vData[vvIdx].toInt() and 0xFF) - 128
-
-                val y1192 = 1192 * max(0, yVal)
-                var r = (y1192 + 1634 * vVal) shr 10
-                var g = (y1192 - 833 * vVal - 400 * uVal) shr 10
-                var b = (y1192 + 2066 * uVal) shr 10
-
-                if (r < 0) r = 0 else if (r > 255) r = 255
-                if (g < 0) g = 0 else if (g > 255) g = 255
-                if (b < 0) b = 0 else if (b > 255) b = 255
-
-                srcPixels[rowOff + dx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
             }
         }
 
-        // 2. Aplicar recorte profesional (RVM multi-persona con memoria temporal + fallback ML Kit O Chroma)
+        // 2. Aplicar recorte profesional (RVM multi-persona + Luz de Borde del estudio + fallback ML Kit / Chroma)
         if (currentMode == "ai_person") {
             val handledByRvm = rvmEngine.processFrame(
                 srcPixels = srcPixels,
@@ -540,6 +598,8 @@ class VirtualSetKeyer(
                 outW = outW,
                 outH = outH,
                 sensitivity = sensitivity,
+                lightWrapEnabled = lightWrapEnabled,
+                lightWrapColor = lightWrapColor,
             )
             if (!handledByRvm) {
                 srcBmp.setPixels(srcPixels, 0, outW, 0, 0, outW, outH)

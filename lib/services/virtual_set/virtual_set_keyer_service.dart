@@ -17,8 +17,7 @@ class VirtualSetKeyerStartResult {
       height > 0 ? (width / height).clamp(0.4, 3.0) : (16.0 / 9.0);
 }
 
-/// Puente nativo hacia VirtualSetKeyer.kt (ML Kit Selfie Segmentation + Chroma Verde/Azul)
-/// para recortar a la persona en tiempo real y colocarla directamente frente al Estudio TV 3D.
+/// Puente nativo hacia VirtualSetKeyer.kt (RVM multi-persona + Luz de Borde + Chroma Verde/Azul)
 class VirtualSetKeyerService {
   static const MethodChannel _channel =
       MethodChannel('com.nenocam.studio/virtual_set_keyer');
@@ -28,6 +27,8 @@ class VirtualSetKeyerService {
     required String mode,
     double sensitivity = 0.45,
     double smoothness = 0.18,
+    bool lightWrap = true,
+    int lightWrapColor = 0x38BDF8,
   }) async {
     try {
       final raw = await _channel.invokeMethod<dynamic>('startKeyer', {
@@ -35,6 +36,8 @@ class VirtualSetKeyerService {
         'mode': mode,
         'sensitivity': sensitivity,
         'smoothness': smoothness,
+        'lightWrap': lightWrap,
+        'lightWrapColor': lightWrapColor,
       });
       if (raw is! Map) return null;
       final map = Map<String, dynamic>.from(raw);
@@ -55,12 +58,16 @@ class VirtualSetKeyerService {
     String? mode,
     double? sensitivity,
     double? smoothness,
+    bool? lightWrap,
+    int? lightWrapColor,
   }) async {
     try {
       await _channel.invokeMethod<dynamic>('updateConfig', {
         if (mode != null) 'mode': mode,
         if (sensitivity != null) 'sensitivity': sensitivity,
         if (smoothness != null) 'smoothness': smoothness,
+        if (lightWrap != null) 'lightWrap': lightWrap,
+        if (lightWrapColor != null) 'lightWrapColor': lightWrapColor,
       });
     } catch (_) {}
   }
