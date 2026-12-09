@@ -10,6 +10,7 @@ import 'audio_mixer_panel.dart';
 import 'broadcast_extras_panel.dart';
 import 'lower_third_panel.dart';
 import 'overlay_layers_panel.dart';
+import 'video_filter_panel.dart';
 import 'virtual_set_panel.dart';
 
 /// Columna derecha con pestañas independientes fuera del monitor EN VIVO:
@@ -96,6 +97,16 @@ class MediaPautaPanel extends StatelessWidget {
                   accentColor: const Color(0xFF8B5CF6),
                   onTap: () => ctrl.setSideTab(DirectorSideTab.virtualSet),
                 ),
+                const SizedBox(width: 3),
+                _SideTabPill(
+                  icon: Icons.auto_fix_high_rounded,
+                  label: 'FILTROS',
+                  badgeCount: ctrl.videoFilterConfig.isActive ? 1 : 0,
+                  badgeLive: ctrl.videoFilterConfig.isActive,
+                  selected: sideTab == DirectorSideTab.filters,
+                  accentColor: const Color(0xFFEC4899),
+                  onTap: () => ctrl.setSideTab(DirectorSideTab.filters),
+                ),
               ],
             ),
           ),
@@ -113,7 +124,9 @@ class MediaPautaPanel extends StatelessWidget {
                           ? const AudioMixerPanel()
                           : sideTab == DirectorSideTab.virtualSet
                               ? const VirtualSetPanel()
-                              : Column(
+                              : sideTab == DirectorSideTab.filters
+                                  ? const VideoFilterPanel()
+                                  : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(

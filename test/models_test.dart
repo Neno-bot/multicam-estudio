@@ -8,6 +8,7 @@ import 'package:multicam_studio/core/models/overlay_config.dart';
 import 'package:multicam_studio/core/models/overlay_layer_item.dart';
 import 'package:multicam_studio/core/models/signaling_message.dart';
 import 'package:multicam_studio/core/models/stream_stats.dart';
+import 'package:multicam_studio/core/models/video_filter_config.dart';
 import 'package:multicam_studio/core/models/video_quality_profile.dart';
 import 'package:multicam_studio/services/update/update_check_service.dart';
 
@@ -276,6 +277,13 @@ void main() {
       final restoredSet = CustomVirtualSetItem.fromJson(customSet.toJson());
       expect(restoredSet.id, 's1');
       expect(restoredSet.isVideo, true);
+
+      const vf = VideoFilterConfig();
+      expect(vf.isActive, false);
+      expect(vf.buildColorMatrix().length, 20);
+      final warm = vf.copyWith(preset: VideoFilterPreset.warmSkin);
+      expect(warm.isActive, true);
+      expect(warm.buildColorMatrix().length, 20);
     });
   });
 }

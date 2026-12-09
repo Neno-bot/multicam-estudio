@@ -11,6 +11,7 @@ import '../../../core/models/media_overlay_config.dart';
 import '../../../core/models/overlay_config.dart';
 import '../../../core/models/overlay_layer_item.dart';
 import '../../../core/models/stream_stats.dart';
+import '../../../core/models/video_filter_config.dart';
 import '../../../core/models/virtual_set_config.dart';
 import 'broadcast_ticker_bar.dart';
 import 'virtual_set_stage.dart';
@@ -44,6 +45,7 @@ class LiveProgramMonitor extends StatefulWidget {
   final VideoPlayerController? virtualSetVideoController;
   final int? virtualSetKeyedTextureId;
   final double virtualSetKeyedAspectRatio;
+  final VideoFilterConfig videoFilterConfig;
   final ImageOverlayConfig imageOverlay;
   final List<OverlayLayerItem> overlayLayers;
   final VideoPlayerController? Function(String overlayId)?
@@ -89,6 +91,7 @@ class LiveProgramMonitor extends StatefulWidget {
     this.virtualSetVideoController,
     this.virtualSetKeyedTextureId,
     this.virtualSetKeyedAspectRatio = 16 / 9,
+    this.videoFilterConfig = const VideoFilterConfig(),
     this.overlayLayers = const [],
     this.overlayVideoControllerFor,
     this.watermarkConfig = const WatermarkConfig(),
@@ -322,12 +325,8 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
             final isPureCameraFeed =
                 hasCameraFeed && !hasFullscreenImage && !hasVideoFeed && !useSplitDual;
 
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                // === NIVEL 1 (BASE): Escenario Virtual 3D (si está ON) o Cámara/Video/Placa directo ===
-                if (widget.virtualSetConfig.isEnabled)
-                  VirtualSetStage(
+            final Widget baseVisualLayer = widget.virtualSetConfig.isEnabled
+                ? VirtualSetStage(
                     config: widget.virtualSetConfig,
                     customSet: widget.activeCustomVirtualSet,
                     customVideoController: widget.virtualSetVideoController,
@@ -338,30 +337,43 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                     liveFeedChild:
                         hasRealVisualFeed ? buildPrimaryLiveContent() : null,
                   )
-                else if (hasRealVisualFeed)
-                  buildPrimaryLiveContent()
+                : hasRealVisualFeed
+                    ? buildPrimaryLiveContent()
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.live_tv_rounded,
+                            size: 46,
+                            color: Colors.grey.shade700,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'ESPERANDO SEÑAL DE CÁMARAS EN LA RED WI-FI',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.grey.shade500,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.9,
+                            ),
+                          ),
+                        ],
+                      );
+
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                // === NIVEL 1 (BASE): Escenario 3D o Cámara/Video + Filtro de color GPU ===
+                if (widget.videoFilterConfig.isActive)
+                  ColorFiltered(
+                    colorFilter: ColorFilter.matrix(
+                      widget.videoFilterConfig.buildColorMatrix(),
+                    ),
+                    child: baseVisualLayer,
+                  )
                 else
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.live_tv_rounded,
-                        size: 46,
-                        color: Colors.grey.shade700,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'ESPERANDO SEÑAL DE CÁMARAS EN LA RED WI-FI',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.grey.shade500,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.9,
-                        ),
-                      ),
-                    ],
-                  ),
+                  baseVisualLayer,
 
                 // === VENTANA PICTURE-IN-PICTURE (PiP) EN ESQUINA (16:9 CON BORDE LIMPIO) ===
                 if (pipRenderer != null)

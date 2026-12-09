@@ -258,8 +258,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.4.2 (Fix Conexión Cámaras WebRTC + Recorte Multi-Persona RVM + Full HD 1080p)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk e instálala tanto en tu Tablet Director como en tus teléfonos cámara. Corrige el error de SDP en WebRTC que impedía conectar los teléfonos cámara en v2.4.0/v2.4.1, manteniendo intacto el recorte profesional multi-persona RVM en SET 3D y la grabación Full HD 1080p 30fps (10 Mbps)." \
+              --title "NenoCam Studio v2.5.0 (Fix Cierre en SET 3D RVM + Filtros de Cámara GPU en Vivo)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director (y teléfonos cámara). Corrige el cierre automático de la app al activar SET 3D (memoria dinámica ONNX + bloqueo de SurfaceProducer + Crash-Guard automático) y agrega el nuevo módulo FILTROS con 8 filtros profesionales de color por GPU (Estudio TV, Piel Cálida, Cine Frío, Vívido HD, Noche Clara, Blanco y Negro, Vintage Cine) + Brillo y Contraste en vivo." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -269,7 +269,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.4.2 (Fix Conexión Cámaras WebRTC + Recorte Multi-Persona RVM + Full HD 1080p)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk e instálala tanto en tu Tablet Director como en tus teléfonos cámara. Corrige el error de SDP en WebRTC que impedía conectar los teléfonos cámara en v2.4.0/v2.4.1, manteniendo intacto el recorte profesional multi-persona RVM en SET 3D y la grabación Full HD 1080p 30fps (10 Mbps)." \
+              --title "NenoCam Studio v2.5.0 (Fix Cierre en SET 3D RVM + Filtros de Cámara GPU en Vivo)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director (y teléfonos cámara). Corrige el cierre automático de la app al activar SET 3D (memoria dinámica ONNX + bloqueo de SurfaceProducer + Crash-Guard automático) y agrega el nuevo módulo FILTROS con 8 filtros profesionales de color por GPU (Estudio TV, Piel Cálida, Cine Frío, Vívido HD, Noche Clara, Blanco y Negro, Vintage Cine) + Brillo y Contraste en vivo." \
               --latest
           fi

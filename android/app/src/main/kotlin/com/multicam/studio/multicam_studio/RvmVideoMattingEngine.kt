@@ -4,6 +4,8 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -11,19 +13,23 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Motor de recorte de video profesional basado en Robust Video Matting (RVM MobileNetV3, ONNX):
- * - Diseñado específicamente para video en movimiento con 1, 2, 3 o más personas de cuerpo completo.
- * - Memoria temporal recurrente integrada (r1..r4) que evita que desaparezcan manos, brazos,
- *   cabezas o pantalones oscuros al moverse.
- * - Entrega tanto el canal alfa refinado por Deep Guided Filter (`pha`) como el color
- *   descontaminado de bordes (`fgr`), eliminando el halo blanco/gris de la pared original
- *   para que las personas se vean integradas de forma natural dentro del Estudio 3D.
+ * Motor de recorte de video multi-persona basado en Robust Video Matting (RVM MobileNetV3, ONNX):
+ * - v2.5.0 (Estabilidad Total):
+ *   * `setMemoryPatternOptimization(false)` + sin XNNPACK: elimina el crash nativo SIGSEGV que
+ *     ocurría cuando los tensores recurrentes (r1..r4) cambiaban de tamaño entre el cuadro 0 y 1.
+ *   * Carga directa desde archivo en caché (sin duplicar 14 MB en el heap de Java).
+ *   * Tensores recurrentes en ByteBuffer directo + lectura por nombre (`entry.key`).
+ *   * Crash-Guard automático: si alguna GPU/CPU llegara a fallar en el arranque nativo, desactiva
+ *     RVM automáticamente y usa el respaldo ML Kit mejorado para que la app jamás vuelva a cerrarse.
  */
 class RvmVideoMattingEngine(private val context: Context) {
 
     companion object {
         private const val MODEL_ASSET_NAME = "rvm_mobilenetv3_fp32.onnx"
-        private const val MAX_MATTE_DIM = 512
+        private const val CACHED_MODEL_NAME = "nenocam_rvm_v1.onnx"
+        private const val CRASH_PROBE_NAME = "nenocam_rvm_probe_v250.flag"
+        private const val DISABLED_FLAG_NAME = "nenocam_rvm_disabled_v250.flag"
+        private const val MAX_MATTE_DIM = 384
         private const val DOWNSAMPLE_RATIO = 0.5f
     }
 
@@ -31,17 +37,11 @@ class RvmVideoMattingEngine(private val context: Context) {
     private var session: OrtSession? = null
     private var initialized = false
     private var failed = false
+    private var verifiedFrames = 0
 
-    // Índices exactos de salidas en el modelo ONNX (evita java.util.Optional para minSdk 23)
-    private var idxFgr = 0
-    private var idxPha = 1
-    private var idxR1 = 2
-    private var idxR2 = 3
-    private var idxR3 = 4
-    private var idxR4 = 5
-
-    // Estados recurrentes copiados de forma segura entre cuadros (cero fugas de memoria nativa)
+    // Estados recurrentes en FloatArray + ByteBuffer directo reutilizable
     private var rData = Array(4) { floatArrayOf(0f) }
+    private var rBufs = Array<FloatBuffer?>(4) { null }
     private var rShapes = Array(4) { longArrayOf(1L, 1L, 1L, 1L) }
     private var lastMatW = 0
     private var lastMatH = 0
@@ -66,40 +66,56 @@ class RvmVideoMattingEngine(private val context: Context) {
     }
 
     private fun initialize(): Boolean {
+        val probeFile = File(context.cacheDir, CRASH_PROBE_NAME)
+        val disabledFile = File(context.cacheDir, DISABLED_FLAG_NAME)
+
+        // Crash-Guard: si una ejecución previa abortó en C++ durante la prueba, usar respaldo ML Kit seguro
+        if (disabledFile.exists()) {
+            failed = true
+            return false
+        }
+        if (probeFile.exists()) {
+            try {
+                disabledFile.writeText("fallback_mlkit")
+                probeFile.delete()
+            } catch (_: Throwable) {
+            }
+            failed = true
+            return false
+        }
+
         var opts: OrtSession.SessionOptions? = null
         return try {
-            val ortEnv = OrtEnvironment.getEnvironment()
-            opts = OrtSession.SessionOptions().apply {
-                setIntraOpNumThreads(4)
-                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                setMemoryPatternOptimization(true)
-                try {
-                    addXnnpack(emptyMap())
-                } catch (_: Throwable) {
-                }
-            }
-            val modelBytes = context.assets.open(MODEL_ASSET_NAME).use { it.readBytes() }
-            if (modelBytes.size < 1_000_000) {
+            probeFile.writeText("probing")
+
+            val modelFile = ensureCachedModelFile() ?: run {
+                probeFile.delete()
                 failed = true
                 return false
             }
-            val ortSession = ortEnv.createSession(modelBytes, opts)
 
-            // Mapear índices de salida por nombre de forma segura
-            val outNames = ortSession.outputNames.toList()
-            idxFgr = outNames.indexOf("fgr").takeIf { it >= 0 } ?: 0
-            idxPha = outNames.indexOf("pha").takeIf { it >= 0 } ?: 1
-            idxR1 = outNames.indexOf("r1o").takeIf { it >= 0 } ?: 2
-            idxR2 = outNames.indexOf("r2o").takeIf { it >= 0 } ?: 3
-            idxR3 = outNames.indexOf("r3o").takeIf { it >= 0 } ?: 4
-            idxR4 = outNames.indexOf("r4o").takeIf { it >= 0 } ?: 5
+            val ortEnv = OrtEnvironment.getEnvironment()
+            opts = OrtSession.SessionOptions().apply {
+                setIntraOpNumThreads(3)
+                setInterOpNumThreads(1)
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+                // CRÍTICO: RVM cambia la forma de r1..r4 entre el cuadro 0 ([1,1,1,1]) y el cuadro 1.
+                // MemoryPatternOptimization=true corrompe la memoria nativa en modelos recurrentes dinámicos.
+                setMemoryPatternOptimization(false)
+            }
 
+            val ortSession = ortEnv.createSession(modelFile.absolutePath, opts)
             env = ortEnv
             session = ortSession
             resetStates()
             initialized = true
+            verifiedFrames = 0
             true
         } catch (_: Throwable) {
+            try {
+                probeFile.delete()
+            } catch (_: Throwable) {
+            }
             failed = true
             false
         } finally {
@@ -110,13 +126,66 @@ class RvmVideoMattingEngine(private val context: Context) {
         }
     }
 
+    private fun ensureCachedModelFile(): File? {
+        val target = File(context.cacheDir, CACHED_MODEL_NAME)
+        if (target.exists() && target.length() > 10_000_000L) {
+            return target
+        }
+        return try {
+            val tmp = File(context.cacheDir, "$CACHED_MODEL_NAME.tmp")
+            context.assets.open(MODEL_ASSET_NAME).use { input ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        out.write(buf, 0, read)
+                    }
+                    out.flush()
+                }
+            }
+            if (tmp.length() < 10_000_000L) {
+                tmp.delete()
+                return null
+            }
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            target
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun resetStates() {
         for (i in 0 until 4) {
             rData[i] = floatArrayOf(0f)
             rShapes[i] = longArrayOf(1L, 1L, 1L, 1L)
+            rBufs[i] = ByteBuffer.allocateDirect(4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .apply {
+                    put(0f)
+                    rewind()
+                }
         }
         lastMatW = 0
         lastMatH = 0
+    }
+
+    private fun ensureRecurrentBuffer(index: Int, count: Int): FloatBuffer {
+        val existing = rBufs[index]
+        if (existing != null && existing.capacity() == count) {
+            existing.rewind()
+            return existing
+        }
+        val created = ByteBuffer.allocateDirect(count * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+        rBufs[index] = created
+        return created
     }
 
     /**
@@ -134,7 +203,7 @@ class RvmVideoMattingEngine(private val context: Context) {
         val ortEnv = env ?: return false
         val ortSession = session ?: return false
 
-        // Dimensiones múltiplos de 16 óptimas para RVM (512x288 en 16:9)
+        // Dimensiones múltiplos de 16 rápidas y estables (384x216 en 16:9 -> ~15-20ms)
         val scale = if (max(outW, outH) > MAX_MATTE_DIM) {
             MAX_MATTE_DIM.toFloat() / max(outW, outH).toFloat()
         } else {
@@ -203,11 +272,10 @@ class RvmVideoMattingEngine(private val context: Context) {
             )
             ratioTensor = OnnxTensor.createTensor(ortEnv, ratioBuf, longArrayOf(1L))
             for (i in 0 until 4) {
-                rTensors[i] = OnnxTensor.createTensor(
-                    ortEnv,
-                    FloatBuffer.wrap(rData[i]),
-                    rShapes[i],
-                )
+                val rb = ensureRecurrentBuffer(i, rData[i].size)
+                rb.put(rData[i])
+                rb.rewind()
+                rTensors[i] = OnnxTensor.createTensor(ortEnv, rb, rShapes[i])
             }
 
             val inputs = mapOf(
@@ -219,31 +287,40 @@ class RvmVideoMattingEngine(private val context: Context) {
                 "downsample_ratio" to ratioTensor,
             )
 
+            var gotPha = false
             ortSession.run(inputs).use { results ->
-                val fgrTensor = results[idxFgr] as OnnxTensor
-                val phaTensor = results[idxPha] as OnnxTensor
-
-                val fgrBuf = fgrTensor.floatBuffer
-                fgrBuf.rewind()
-                fgrBuf.get(fgrArray, 0, min(fgrArray.size, fgrBuf.remaining()))
-
-                val phaBuf = phaTensor.floatBuffer
-                phaBuf.rewind()
-                phaBuf.get(phaArray, 0, min(phaArray.size, phaBuf.remaining()))
-
-                // Copiar nuevos estados recurrentes ANTES de cerrar `results`
-                val rOutIndices = intArrayOf(idxR1, idxR2, idxR3, idxR4)
-                for (i in 0 until 4) {
-                    val rt = results[rOutIndices[i]] as OnnxTensor
-                    val shape = rt.info.shape
-                    val fb = rt.floatBuffer
+                for (entry in results) {
+                    val tensor = entry.value as? OnnxTensor ?: continue
+                    val fb = tensor.floatBuffer
                     fb.rewind()
-                    val count = fb.remaining()
-                    if (rData[i].size != count) {
-                        rData[i] = FloatArray(count)
+                    when (entry.key) {
+                        "fgr" -> {
+                            val count = min(fgrArray.size, fb.remaining())
+                            fb.get(fgrArray, 0, count)
+                        }
+                        "pha" -> {
+                            val count = min(phaArray.size, fb.remaining())
+                            fb.get(phaArray, 0, count)
+                            gotPha = count == phaArray.size
+                        }
+                        "r1o" -> copyRecurrentOut(0, tensor, fb)
+                        "r2o" -> copyRecurrentOut(1, tensor, fb)
+                        "r3o" -> copyRecurrentOut(2, tensor, fb)
+                        "r4o" -> copyRecurrentOut(3, tensor, fb)
                     }
-                    fb.get(rData[i], 0, count)
-                    rShapes[i] = shape
+                }
+            }
+
+            if (!gotPha) return false
+
+            // Confirmar que los primeros 3 cuadros (incluyendo cambio de forma r1..r4) pasaron sin error
+            if (verifiedFrames < 3) {
+                verifiedFrames++
+                if (verifiedFrames >= 3) {
+                    try {
+                        File(context.cacheDir, CRASH_PROBE_NAME).delete()
+                    } catch (_: Throwable) {
+                    }
                 }
             }
         } catch (_: Throwable) {
@@ -257,7 +334,6 @@ class RvmVideoMattingEngine(private val context: Context) {
             }
         }
 
-        // 2. Componer mate alfa refinado + descontaminación de color de bordes sobre cámara HD
         compositeOntoHdFrame(
             srcPixels = srcPixels,
             outPixels = outPixels,
@@ -270,6 +346,16 @@ class RvmVideoMattingEngine(private val context: Context) {
         return true
     }
 
+    private fun copyRecurrentOut(index: Int, tensor: OnnxTensor, fb: FloatBuffer) {
+        val count = fb.remaining()
+        if (count <= 0) return
+        if (rData[index].size != count) {
+            rData[index] = FloatArray(count)
+        }
+        fb.get(rData[index], 0, count)
+        rShapes[index] = tensor.info.shape.clone()
+    }
+
     private fun compositeOntoHdFrame(
         srcPixels: IntArray,
         outPixels: IntArray,
@@ -279,8 +365,6 @@ class RvmVideoMattingEngine(private val context: Context) {
         matH: Int,
         sensitivity: Float,
     ) {
-        // Curva suave calibrada para cuerpo completo y múltiples personas (sin borrar manos ni pantalones)
-        // sensitivity default = 0.45 -> lo = 0.10 (limpia ruido fondo), hi = 0.83 (cuerpo 100% sólido)
         val lo = (sensitivity - 0.35f).coerceIn(0.03f, 0.38f)
         val hi = (0.72f + sensitivity * 0.24f).coerceIn(0.75f, 0.96f)
         val invRange = 1.0f / max(0.05f, hi - lo)
@@ -320,12 +404,10 @@ class RvmVideoMattingEngine(private val context: Context) {
                 }
 
                 if (rawAlpha >= hi) {
-                    // Interior sólido de cabeza, manos, ropa y pantalones: 100% cámara HD original
                     outPixels[idx] = (0xFF shl 24) or (srcPixels[idx] and 0x00FFFFFF)
                     continue
                 }
 
-                // Zona de borde (cabello, mangas, dedos): suavizado + color descontaminado `fgr` de RVM
                 val t = ((rawAlpha - lo) * invRange).coerceIn(0f, 1f)
                 val smoothAlpha = t * t * (3f - 2f * t)
                 val a = (smoothAlpha * 255f).toInt().coerceIn(0, 255)
@@ -339,13 +421,11 @@ class RvmVideoMattingEngine(private val context: Context) {
                 val camG = (camPx ushr 8) and 0xFF
                 val camB = camPx and 0xFF
 
-                // Muestrear color descontaminado del primer plano (elimina halo blanco/gris de la pared)
                 val mIdx = row0 + x0
                 val fgrR = (fgrArray[mIdx] * 255f).coerceIn(0f, 255f)
                 val fgrG = (fgrArray[planeG + mIdx] * 255f).coerceIn(0f, 255f)
                 val fgrB = (fgrArray[planeB + mIdx] * 255f).coerceIn(0f, 255f)
 
-                // Cuanto más cerca del borde externo, más peso al RGB descontaminado de RVM
                 val edgeWeight = (1.0f - smoothAlpha) * 0.85f
                 val outR = (camR * (1f - edgeWeight) + fgrR * edgeWeight).toInt().coerceIn(0, 255)
                 val outG = (camG * (1f - edgeWeight) + fgrG * edgeWeight).toInt().coerceIn(0, 255)

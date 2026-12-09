@@ -44,6 +44,7 @@ class VirtualSetKeyer(
     private val rvmEngine = RvmVideoMattingEngine(appContext.applicationContext)
 
     private var surfaceProducer: TextureRegistry.SurfaceProducer? = null
+    private val surfaceLock = Any()
     private var attachedTrack: Any? = null
     private var attachedSinkProxy: Any? = null
     private var attachedTrackId: String? = null
@@ -225,10 +226,12 @@ class VirtualSetKeyer(
             currentOutH = 0
         }
         try {
-            surfaceProducer?.release()
+            synchronized(surfaceLock) {
+                surfaceProducer?.release()
+                surfaceProducer = null
+            }
         } catch (_: Throwable) {
         }
-        surfaceProducer = null
         try {
             worker.shutdownNow()
         } catch (_: Throwable) {
@@ -279,19 +282,21 @@ class VirtualSetKeyer(
     }
 
     private fun clearSurfaceTransparent() {
-        val producer = surfaceProducer ?: return
         worker.execute {
-            try {
-                val surface = producer.getSurface()
-                if (!surface.isValid) return@execute
-                val canvas = lockBestCanvas(surface) ?: return@execute
+            synchronized(surfaceLock) {
+                val producer = surfaceProducer ?: return@synchronized
                 try {
-                    canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                } finally {
-                    surface.unlockCanvasAndPost(canvas)
-                    producer.scheduleFrame()
+                    val surface = producer.getSurface()
+                    if (!surface.isValid) return@synchronized
+                    val canvas = lockBestCanvas(surface) ?: return@synchronized
+                    try {
+                        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                    } finally {
+                        surface.unlockCanvasAndPost(canvas)
+                        producer.scheduleFrame()
+                    }
+                } catch (_: Throwable) {
                 }
-            } catch (_: Throwable) {
             }
         }
     }
@@ -547,18 +552,22 @@ class VirtualSetKeyer(
 
         dstBmp.setPixels(outPixels, 0, outW, 0, 0, outW, outH)
 
-        // 3. Pintar con transparencia real sobre SurfaceProducer de Flutter
-        val surface = producer.getSurface()
-        if (!surface.isValid || !active) return
-        val canvas = lockBestCanvas(surface) ?: return
-        try {
-            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            val dstRect = Rect(0, 0, canvas.width, canvas.height)
-            canvas.drawBitmap(dstBmp, null, dstRect, drawPaint)
-        } finally {
-            surface.unlockCanvasAndPost(canvas)
-            producer.scheduleFrame()
-            hasFirstFrame.set(true)
+        // 3. Pintar con transparencia real sobre SurfaceProducer de Flutter (protegido por lock)
+        synchronized(surfaceLock) {
+            val activeProducer = surfaceProducer ?: return
+            if (!active) return
+            val surface = activeProducer.getSurface()
+            if (!surface.isValid) return
+            val canvas = lockBestCanvas(surface) ?: return
+            try {
+                canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                val dstRect = Rect(0, 0, canvas.width, canvas.height)
+                canvas.drawBitmap(dstBmp, null, dstRect, drawPaint)
+            } finally {
+                surface.unlockCanvasAndPost(canvas)
+                activeProducer.scheduleFrame()
+                hasFirstFrame.set(true)
+            }
         }
     }
 
@@ -754,12 +763,7 @@ class VirtualSetKeyer(
         outBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
             setHasAlpha(true)
         }
-        mainHandler.post {
-            try {
-                producer.setSize(w, h)
-            } catch (_: Throwable) {
-            }
-        }
+        // Mantener SurfaceProducer en tamaño fijo 960x540 evita carreras nativas al cambiar tamaño en vivo.
     }
 
     private fun lockBestCanvas(surface: android.view.Surface): Canvas? {

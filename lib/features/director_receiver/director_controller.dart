@@ -18,6 +18,7 @@ import '../../core/models/media_overlay_config.dart';
 import '../../core/models/overlay_config.dart';
 import '../../core/models/overlay_layer_item.dart';
 import '../../core/models/signaling_message.dart';
+import '../../core/models/video_filter_config.dart';
 import '../../core/models/video_quality_profile.dart';
 import '../../core/models/virtual_set_config.dart';
 import '../../services/discovery/local_discovery_service.dart';
@@ -35,7 +36,7 @@ import '../../services/streaming/rtmp_stream_service.dart';
 import '../../services/virtual_set/virtual_set_keyer_service.dart';
 import '../../services/webrtc/director_webrtc_service.dart';
 
-enum DirectorSideTab { pauta, overlays, rotulo, tv, mixer, virtualSet }
+enum DirectorSideTab { pauta, overlays, rotulo, tv, mixer, virtualSet, filters }
 
 class DirectorController extends ChangeNotifier {
   final LocalDiscoveryService _discovery = LocalDiscoveryService();
@@ -109,6 +110,7 @@ class DirectorController extends ChangeNotifier {
   String? _activeKeyedTrackId;
   Timer? _keyerRetryTimer;
   int _keyerRetryAttempts = 0;
+  VideoFilterConfig _videoFilterConfig = const VideoFilterConfig();
 
   // v1.3-v1.4: Bandeja de Pauta Switcher (Múltiples imágenes + videos a la palma de la mano)
   final List<MediaCueItem> _mediaCues = [];
@@ -191,6 +193,7 @@ class DirectorController extends ChangeNotifier {
       _virtualSetVideoController;
   int? get virtualSetKeyedTextureId => _virtualSetKeyedTextureId;
   double get virtualSetKeyedAspectRatio => _virtualSetKeyedAspectRatio;
+  VideoFilterConfig get videoFilterConfig => _videoFilterConfig;
   int get activeTvExtrasCount =>
       (_countdownConfig.isVisible ? 1 : 0) +
       (_tickerConfig.isVisible && _tickerConfig.hasActiveText ? 1 : 0);
@@ -909,6 +912,35 @@ class DirectorController extends ChangeNotifier {
   void setVirtualSetPersonScale(double scale) {
     _virtualSetConfig =
         _virtualSetConfig.copyWith(personScale: scale.clamp(0.65, 1.30));
+    _safeNotify();
+  }
+
+  // === Filtros de Cámara en tiempo real (GPU) ===
+  void selectVideoFilter(VideoFilterPreset preset) {
+    _videoFilterConfig = _videoFilterConfig.copyWith(preset: preset);
+    _safeNotify();
+  }
+
+  void setVideoFilterIntensity(double intensity) {
+    _videoFilterConfig =
+        _videoFilterConfig.copyWith(intensity: intensity.clamp(0.0, 1.0));
+    _safeNotify();
+  }
+
+  void setVideoFilterBrightness(double brightness) {
+    _videoFilterConfig =
+        _videoFilterConfig.copyWith(brightness: brightness.clamp(-0.25, 0.25));
+    _safeNotify();
+  }
+
+  void setVideoFilterContrast(double contrast) {
+    _videoFilterConfig =
+        _videoFilterConfig.copyWith(contrast: contrast.clamp(0.75, 1.35));
+    _safeNotify();
+  }
+
+  void resetVideoFilter() {
+    _videoFilterConfig = const VideoFilterConfig();
     _safeNotify();
   }
 
