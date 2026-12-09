@@ -217,13 +217,17 @@ class CameraEmitterController extends ChangeNotifier {
     if (_isDisposed) return;
     switch (msg.type) {
       case 'answer':
-        await _webrtc.setRemoteAnswer(
-          msg.payload['sdp'] as String,
-          msg.payload['sdpType'] as String,
-        );
+        try {
+          await _webrtc.setRemoteAnswer(
+            msg.payload['sdp'] as String,
+            msg.payload['sdpType'] as String,
+          );
+        } catch (_) {}
         break;
       case 'ice_candidate':
-        await _webrtc.addIceCandidate(msg.payload);
+        try {
+          await _webrtc.addIceCandidate(msg.payload);
+        } catch (_) {}
         break;
       case 'tally':
         final isLive = msg.payload['isLive'] == true ||

@@ -258,8 +258,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.4.1 (Recorte Multi-Persona RVM Profesional sin Borrar Manos ni Pantalones)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Actualiza el motor de recorte de personas en SET 3D a Robust Video Matting (RVM con memoria temporal y descontaminación de bordes): recorta limpiamente 1, 2, 3 o más personas de cuerpo completo sin borrar cabezas, manos ni pantalones oscuros y sin halo blanco alrededor." \
+              --title "NenoCam Studio v2.4.2 (Fix Conexión Cámaras WebRTC + Recorte Multi-Persona RVM + Full HD 1080p)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk e instálala tanto en tu Tablet Director como en tus teléfonos cámara. Corrige el error de SDP en WebRTC que impedía conectar los teléfonos cámara en v2.4.0/v2.4.1, manteniendo intacto el recorte profesional multi-persona RVM en SET 3D y la grabación Full HD 1080p 30fps (10 Mbps)." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -269,7 +269,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.4.1 (Recorte Multi-Persona RVM Profesional sin Borrar Manos ni Pantalones)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para Galaxy Tab S10 FE, S24 FE y dispositivos 64-bit. Actualiza el motor de recorte de personas en SET 3D a Robust Video Matting (RVM con memoria temporal y descontaminación de bordes): recorta limpiamente 1, 2, 3 o más personas de cuerpo completo sin borrar cabezas, manos ni pantalones oscuros y sin halo blanco alrededor." \
+              --title "NenoCam Studio v2.4.2 (Fix Conexión Cámaras WebRTC + Recorte Multi-Persona RVM + Full HD 1080p)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk e instálala tanto en tu Tablet Director como en tus teléfonos cámara. Corrige el error de SDP en WebRTC que impedía conectar los teléfonos cámara en v2.4.0/v2.4.1, manteniendo intacto el recorte profesional multi-persona RVM en SET 3D y la grabación Full HD 1080p 30fps (10 Mbps)." \
               --latest
           fi

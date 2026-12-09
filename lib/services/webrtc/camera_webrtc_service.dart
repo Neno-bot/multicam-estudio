@@ -30,9 +30,9 @@ class CameraWebRTCService {
   Map<String, dynamic> _buildVideoConstraints(VideoQualityProfile profile) {
     return <String, dynamic>{
       'facingMode': _isFrontCamera ? 'user' : 'environment',
-      'width': {'ideal': profile.width, 'min': (profile.width * 0.65).round()},
-      'height': {'ideal': profile.height, 'min': (profile.height * 0.65).round()},
-      'frameRate': {'ideal': profile.frameRate, 'min': 24},
+      'width': {'ideal': profile.width},
+      'height': {'ideal': profile.height},
+      'frameRate': {'ideal': profile.frameRate},
     };
   }
 
@@ -41,30 +41,18 @@ class CameraWebRTCService {
     VideoQualityProfile profile = VideoQualityProfile.fhd1080p,
   }) async {
     _qualityProfile = profile;
-    try {
-      _localStream = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
-        'video': _buildVideoConstraints(profile),
-      });
-    } catch (_) {
-      // Fallback seguro si el sensor del dispositivo no acepta min constraints estrictos
-      _localStream = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
-        'video': {
-          'facingMode': _isFrontCamera ? 'user' : 'environment',
-          'width': {'ideal': profile.width},
-          'height': {'ideal': profile.height},
-          'frameRate': {'ideal': profile.frameRate},
-        },
-      });
-    }
+    final constraints = <String, dynamic>{
+      'audio': true,
+      'video': _buildVideoConstraints(profile),
+    };
+    _localStream = await navigator.mediaDevices.getUserMedia(constraints);
     for (final track in _localStream!.getAudioTracks()) {
       track.enabled = !_isMuted;
     }
     return _localStream!;
   }
 
-  /// Crea PeerConnection y genera la Oferta SDP optimizada para Full HD nítido en Wi-Fi local
+  /// Crea PeerConnection y genera la Oferta SDP estándar (sin mutar SDP para máxima compatibilidad)
   Future<RTCSessionDescription> createOffer({
     required void Function(RTCIceCandidate candidate) onIceCandidate,
     required void Function(RTCPeerConnectionState state) onConnectionState,
@@ -76,7 +64,7 @@ class CameraWebRTCService {
     _peerConnection!.onConnectionState = (state) {
       onConnectionState(state);
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-        // Reafirmar bitrate alto y resolución nativa 1.0x apenas conecta ICE (evita caídas a 180p)
+        // Aplicar bitrate alto y resolución nativa 1.0x una vez conectado ICE
         _applyVideoEncodingParams(_qualityProfile);
         Future<void>.delayed(const Duration(milliseconds: 1200), () {
           _applyVideoEncodingParams(_qualityProfile);
@@ -91,27 +79,18 @@ class CameraWebRTCService {
       await _applyVideoEncodingParams(_qualityProfile);
     }
 
-    final rawOffer = await _peerConnection!.createOffer({
+    final offer = await _peerConnection!.createOffer({
       'offerToReceiveAudio': false,
       'offerToReceiveVideo': false,
     });
-    final boostedSdp = _boostSdpVideoBitrate(
-      rawOffer.sdp ?? '',
-      _qualityProfile.maxBitrateKbps,
-    );
-    final offer = RTCSessionDescription(boostedSdp, rawOffer.type);
     await _peerConnection!.setLocalDescription(offer);
     return offer;
   }
 
   Future<void> setRemoteAnswer(String sdp, String type) async {
     if (_peerConnection == null) return;
-    final boostedAnswer = _boostSdpVideoBitrate(
-      sdp,
-      _qualityProfile.maxBitrateKbps,
-    );
     await _peerConnection!.setRemoteDescription(
-      RTCSessionDescription(boostedAnswer, type),
+      RTCSessionDescription(sdp, type),
     );
     _remoteDescriptionSet = true;
 
@@ -120,7 +99,6 @@ class CameraWebRTCService {
     }
     _pendingCandidates.clear();
 
-    // Aplicar parámetros de bitrate y resolución completa después de la negociación SDP
     await _applyVideoEncodingParams(_qualityProfile);
   }
 
@@ -149,23 +127,10 @@ class CameraWebRTCService {
       await setTorch(false);
     }
 
-    MediaStream newStream;
-    try {
-      newStream = await navigator.mediaDevices.getUserMedia({
-        'audio': false,
-        'video': _buildVideoConstraints(profile),
-      });
-    } catch (_) {
-      newStream = await navigator.mediaDevices.getUserMedia({
-        'audio': false,
-        'video': {
-          'facingMode': _isFrontCamera ? 'user' : 'environment',
-          'width': {'ideal': profile.width},
-          'height': {'ideal': profile.height},
-          'frameRate': {'ideal': profile.frameRate},
-        },
-      });
-    }
+    final newStream = await navigator.mediaDevices.getUserMedia({
+      'audio': false,
+      'video': _buildVideoConstraints(profile),
+    });
 
     final newVideoTrack = newStream.getVideoTracks().first;
     final oldVideoTracks = _localStream?.getVideoTracks() ?? [];
@@ -197,76 +162,35 @@ class CameraWebRTCService {
     return _localStream;
   }
 
-  /// Fuerza bitrate mínimo/máximo alto y evita que WebRTC degrade la cámara a 180p borroso
+  /// Ajusta bitrate alto y escala 1.0x usando la API oficial de RTCRtpSender (100% seguro)
   Future<void> _applyVideoEncodingParams(VideoQualityProfile profile) async {
     if (_peerConnection == null) return;
     try {
       final senders = await _peerConnection!.getSenders();
-      final minKbps = (profile.maxBitrateKbps * 0.45).round();
       for (final sender in senders) {
         if (sender.track?.kind == 'video') {
           final params = sender.parameters;
           if (params.encodings != null && params.encodings!.isNotEmpty) {
             final enc = params.encodings!.first;
             enc.maxBitrate = profile.maxBitrateKbps * 1000;
-            enc.minBitrate = minKbps * 1000;
             enc.maxFramerate = profile.frameRate;
             enc.scaleResolutionDownBy = 1.0;
-            await sender.setParameters(params);
+            try {
+              await sender.setParameters(params);
+            } catch (_) {
+              // Fallback conservador si el dispositivo solo acepta maxBitrate
+              final fallbackParams = sender.parameters;
+              if (fallbackParams.encodings != null &&
+                  fallbackParams.encodings!.isNotEmpty) {
+                fallbackParams.encodings!.first.maxBitrate =
+                    profile.maxBitrateKbps * 1000;
+                await sender.setParameters(fallbackParams);
+              }
+            }
           }
         }
       }
     } catch (_) {}
-  }
-
-  /// Inyecta b=AS y x-google-start/min/max-bitrate en SDP para arrancar nítido desde el primer segundo
-  static String _boostSdpVideoBitrate(String sdp, int maxKbps) {
-    if (sdp.isEmpty) return sdp;
-    final startKbps = (maxKbps * 0.65).round().clamp(1500, maxKbps);
-    final minKbps = (maxKbps * 0.35).round().clamp(800, startKbps);
-    final lines = sdp.split('\r\n');
-    final out = <String>[];
-    bool inVideo = false;
-    bool addedBandwidth = false;
-
-    for (final line in lines) {
-      if (line.startsWith('m=video')) {
-        inVideo = true;
-        addedBandwidth = false;
-        out.add(line);
-        continue;
-      }
-      if (line.startsWith('m=') && !line.startsWith('m=video')) {
-        inVideo = false;
-      }
-
-      if (inVideo && line.startsWith('b=AS:')) {
-        out.add('b=AS:$maxKbps');
-        addedBandwidth = true;
-        continue;
-      }
-
-      if (inVideo && line.startsWith('c=IN ') && !addedBandwidth) {
-        out.add(line);
-        out.add('b=AS:$maxKbps');
-        addedBandwidth = true;
-        continue;
-      }
-
-      if (inVideo &&
-          line.startsWith('a=fmtp:') &&
-          !line.contains('apt=') &&
-          !line.contains('x-google-start-bitrate')) {
-        out.add(
-          '$line;x-google-min-bitrate=$minKbps;x-google-start-bitrate=$startKbps;x-google-max-bitrate=$maxKbps',
-        );
-        continue;
-      }
-
-      out.add(line);
-    }
-
-    return out.join('\r\n');
   }
 
   /// Cambia entre cámara trasera y frontal sin cortar el stream WebRTC
