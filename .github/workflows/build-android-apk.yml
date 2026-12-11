@@ -258,8 +258,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.7.0 (Gestos 30 FPS Reales Tab A9/S10 + Cámaras Ultra Nítidas HD)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Nueva arquitectura desacoplada a 30 FPS reales en SET 3D (hilo de video a 30 FPS + hilo de IA adaptativo RVM/ML Kit Turbo sin estela en manos, optimizado para Galaxy Tab A9 y Tab S10 FE), filtro nativo de Nitidez HD con coring anti-ruido, modos Auto / Fluido 30fps / Ultra HD, captura WebRTC estricta 1080p30 con piso de bitrate HD anti-borrosidad para todas las cámaras y filtro Claridad HD." \
+              --title "NenoCam Studio v2.7.1 (Fix Persona Invisible en SET 3D Tab A9 + Calibración Real Lip-Sync Voz)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Corrige el fallo donde la persona desaparecía al activar SET 3D en Galaxy Tab A9 (textura 960x540 1:1 + FilterQuality.medium estable en GPU Mali/MediaTek + dimensiones RVM múltiplos de 32 + guardia anti-máscara vacía) y calibra Auto Sync de voz al retraso real de cámara Wi-Fi (310-350 ms, rango 0-900 ms con botones finos -20ms/+20ms y guardado permanente)." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -269,7 +269,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.7.0 (Gestos 30 FPS Reales Tab A9/S10 + Cámaras Ultra Nítidas HD)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Nueva arquitectura desacoplada a 30 FPS reales en SET 3D (hilo de video a 30 FPS + hilo de IA adaptativo RVM/ML Kit Turbo sin estela en manos, optimizado para Galaxy Tab A9 y Tab S10 FE), filtro nativo de Nitidez HD con coring anti-ruido, modos Auto / Fluido 30fps / Ultra HD, captura WebRTC estricta 1080p30 con piso de bitrate HD anti-borrosidad para todas las cámaras y filtro Claridad HD." \
+              --title "NenoCam Studio v2.7.1 (Fix Persona Invisible en SET 3D Tab A9 + Calibración Real Lip-Sync Voz)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Corrige el fallo donde la persona desaparecía al activar SET 3D en Galaxy Tab A9 (textura 960x540 1:1 + FilterQuality.medium estable en GPU Mali/MediaTek + dimensiones RVM múltiplos de 32 + guardia anti-máscara vacía) y calibra Auto Sync de voz al retraso real de cámara Wi-Fi (310-350 ms, rango 0-900 ms con botones finos -20ms/+20ms y guardado permanente)." \
               --latest
           fi

@@ -38,8 +38,8 @@ class AudioMixerConfig {
   final bool loopEnabled;
   final String? activeTrackId;
   final bool isPlaying;
-  final bool autoAudioSync; // Ajusta Lip-Sync automáticamente (280ms con RVM, 110ms normal)
-  final int audioSyncDelayMs; // 0 .. 600 ms
+  final bool autoAudioSync; // Ajusta Lip-Sync automáticamente (310ms normal, 350ms con SET 3D)
+  final int audioSyncDelayMs; // 0 .. 900 ms
   final bool noiseGateEnabled; // Silencia ruidos de ambiente cuando no hablan
   final double noiseGateThreshold; // 0.01 .. 0.12
 
@@ -55,7 +55,7 @@ class AudioMixerConfig {
     this.activeTrackId,
     this.isPlaying = false,
     this.autoAudioSync = true,
-    this.audioSyncDelayMs = 110,
+    this.audioSyncDelayMs = 310,
     this.noiseGateEnabled = false,
     this.noiseGateThreshold = 0.032,
   });

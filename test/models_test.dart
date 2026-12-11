@@ -246,7 +246,7 @@ void main() {
       expect(mixer.isEnabled, false);
       expect(mixer.autoDucking, true);
       expect(mixer.autoAudioSync, true);
-      expect(mixer.audioSyncDelayMs, 110);
+      expect(mixer.audioSyncDelayMs, 310);
       expect(mixer.noiseGateEnabled, false);
 
       const track = AudioTrackItem(

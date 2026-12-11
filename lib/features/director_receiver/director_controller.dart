@@ -623,6 +623,10 @@ class DirectorController extends ChangeNotifier {
       musicGain: bank.musicGain,
       autoDucking: bank.autoDucking,
       loopEnabled: bank.loopEnabled,
+      autoAudioSync: bank.autoAudioSync,
+      audioSyncDelayMs: bank.audioSyncDelayMs,
+      noiseGateEnabled: bank.noiseGateEnabled,
+      noiseGateThreshold: bank.noiseGateThreshold,
     );
     _syncNativeAudioMixer();
     _safeNotify();
@@ -632,15 +636,17 @@ class DirectorController extends ChangeNotifier {
     if (!_audioMixerConfig.autoAudioSync) {
       return _audioMixerConfig.audioSyncDelayMs;
     }
+    // Compensación real del pipeline WebRTC 1080p Wi-Fi + PixelCopy (310ms normal, 350ms con SET 3D)
+    final rttMs = activeLiveCamera?.stats?.rttMs ?? 0.0;
+    final wifiBonus = rttMs > 20.0 ? ((rttMs * 0.5).round().clamp(0, 80)) : 0;
     if (_virtualSetConfig.isEnabled &&
         _virtualSetConfig.cameraMode == VirtualSetCameraMode.personAi) {
-      // Con el compositor desacoplado 30 FPS el video tarda ~40ms extra vs cámara normal
-      return 150;
+      return (350 + wifiBonus).clamp(0, 900);
     }
     if (_virtualSetConfig.isEnabled && _virtualSetConfig.cameraMode.usesKeyer) {
-      return 130;
+      return (330 + wifiBonus).clamp(0, 900);
     }
-    return 110;
+    return (310 + wifiBonus).clamp(0, 900);
   }
 
   void _syncNativeAudioMixer() {
@@ -737,21 +743,24 @@ class DirectorController extends ChangeNotifier {
     );
     _syncNativeAudioMixer();
     _safeNotify();
+    _persistAudioMixer();
   }
 
   void setAudioSyncDelayMs(int delayMs) {
     _audioMixerConfig = _audioMixerConfig.copyWith(
       autoAudioSync: false,
-      audioSyncDelayMs: delayMs.clamp(0, 600),
+      audioSyncDelayMs: delayMs.clamp(0, 900),
     );
     _syncNativeAudioMixer();
     _safeNotify();
+    _persistAudioMixer();
   }
 
   void setNoiseGateEnabled(bool enabled) {
     _audioMixerConfig = _audioMixerConfig.copyWith(noiseGateEnabled: enabled);
     _syncNativeAudioMixer();
     _safeNotify();
+    _persistAudioMixer();
   }
 
   void setNoiseGateThreshold(double threshold) {
@@ -760,6 +769,7 @@ class DirectorController extends ChangeNotifier {
     );
     _syncNativeAudioMixer();
     _safeNotify();
+    _persistAudioMixer();
   }
 
   /// Sube audios de fondo (MP3 / WAV / M4A / AAC / OGG) usando FileType.any para One UI 7
@@ -2025,6 +2035,7 @@ class DirectorController extends ChangeNotifier {
         _cleanBroadcastMode = true;
       }
       _safeNotify();
+      _syncNativeAudioMixer();
 
       await _rtmpService.startStream(
         rtmpUrl: rtmpUrl,
@@ -2696,6 +2707,7 @@ class DirectorController extends ChangeNotifier {
         _cleanBroadcastMode = true;
         _safeNotify();
       }
+      _syncNativeAudioMixer();
       await _galleryRecorder.startRecording(
         width: width,
         height: height,

@@ -156,8 +156,8 @@ class VirtualSetKeyer(
         if (active && attachedTrackId == trackId && attachedTrack != null) {
             return mapOf(
                 "textureId" to producer.id(),
-                "width" to if (currentOutW > 0) currentOutW else 1280,
-                "height" to if (currentOutH > 0) currentOutH else 720,
+                "width" to if (currentOutW > 0) currentOutW else 960,
+                "height" to if (currentOutH > 0) currentOutH else 540,
                 "ready" to hasFirstFrame.get(),
             )
         }
@@ -212,8 +212,8 @@ class VirtualSetKeyer(
 
             mapOf(
                 "textureId" to producer.id(),
-                "width" to if (currentOutW > 0) currentOutW else 1280,
-                "height" to if (currentOutH > 0) currentOutH else 720,
+                "width" to if (currentOutW > 0) currentOutW else 960,
+                "height" to if (currentOutH > 0) currentOutH else 540,
                 "ready" to hasFirstFrame.get(),
             )
         } catch (_: Throwable) {
@@ -346,9 +346,9 @@ class VirtualSetKeyer(
         val existing = surfaceProducer
         if (existing != null) return existing
         return try {
-            // Tamaño fijo HD 1280x720 desde la creación (nunca redimensionar en vivo -> 0 carreras nativas)
+            // Tamaño fijo 960x540 (100% probado y estable en Mali/MediaTek Tab A9 y Exynos Tab S10 FE)
             val created = textureRegistry.createSurfaceProducer()
-            created.setSize(1280, 720)
+            created.setSize(960, 540)
             surfaceProducer = created
             created
         } catch (_: Throwable) {
@@ -388,6 +388,7 @@ class VirtualSetKeyer(
 
     private fun clearSurfaceTransparent() {
         renderWorker.execute {
+            if (active) return@execute
             synchronized(surfaceLock) {
                 val producer = surfaceProducer ?: return@synchronized
                 try {
@@ -572,13 +573,8 @@ class VirtualSetKeyer(
 
         val currentMode = mode
         val perf = performanceMode
-        // 1280x720 HD en tablets rápidas y Chroma; 960x540 en modo Fluido o si la tablet va justa
-        val maxDim = when {
-            currentMode != "ai_person" -> 1280
-            perf == "hq" -> 1280
-            perf == "fast" || usingFastRenderScale -> 960
-            else -> 1280
-        }
+        // 960x540 1:1 exacto con SurfaceProducer (máxima nitidez sin escalado y 30 FPS estables en Tab A9)
+        val maxDim = if (currentMode == "ai_person") 960 else 1280
         val scale = if (max(rotatedW, rotatedH) > maxDim) {
             maxDim.toFloat() / max(rotatedW, rotatedH).toFloat()
         } else {
@@ -746,8 +742,22 @@ class VirtualSetKeyer(
         val elapsed = SystemClock.elapsedRealtime() - t0
         lastAiInferMs = elapsed
 
+        // Guardia anti-pantalla vacía: nunca publicar una máscara completamente en cero (evita que la persona desaparezca)
         if (newMask != null && active) {
-            latestMask = newMask
+            var maxAlpha = 0f
+            val arr = newMask.pha
+            var k = 0
+            while (k < arr.size) {
+                val v = arr[k]
+                if (v > maxAlpha) {
+                    maxAlpha = v
+                    if (maxAlpha >= 0.15f) break
+                }
+                k += 4
+            }
+            if (maxAlpha >= 0.08f) {
+                latestMask = newMask
+            }
         }
 
         // Auto-adaptación inteligente para Galaxy Tab A9 (baja a 192 o ML Kit Turbo) y Tab S10 FE (sube a 320)

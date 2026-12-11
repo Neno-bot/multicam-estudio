@@ -166,6 +166,24 @@ class AudioMixerPanel extends StatelessWidget {
                               onTap: () => ctrl
                                   .setNoiseGateEnabled(!cfg.noiseGateEnabled),
                             ),
+                            _MixerToggleChip(
+                              label: '-20ms',
+                              icon: Icons.remove_rounded,
+                              selected: false,
+                              accent: const Color(0xFF38BDF8),
+                              onTap: () => ctrl.setAudioSyncDelayMs(
+                                ctrl.effectiveAudioSyncDelayMs - 20,
+                              ),
+                            ),
+                            _MixerToggleChip(
+                              label: '+20ms',
+                              icon: Icons.add_rounded,
+                              selected: false,
+                              accent: const Color(0xFF38BDF8),
+                              onTap: () => ctrl.setAudioSyncDelayMs(
+                                ctrl.effectiveAudioSyncDelayMs + 20,
+                              ),
+                            ),
                           ],
                         ),
                         SliderTheme(
@@ -184,10 +202,10 @@ class AudioMixerPanel extends StatelessWidget {
                           child: Slider(
                             value: ctrl.effectiveAudioSyncDelayMs
                                 .toDouble()
-                                .clamp(0.0, 600.0),
+                                .clamp(0.0, 900.0),
                             min: 0,
-                            max: 600,
-                            divisions: 60,
+                            max: 900,
+                            divisions: 90,
                             onChanged: (v) =>
                                 ctrl.setAudioSyncDelayMs(v.round()),
                           ),

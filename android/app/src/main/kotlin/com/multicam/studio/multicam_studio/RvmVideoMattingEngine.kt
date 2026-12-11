@@ -213,14 +213,15 @@ class RvmVideoMattingEngine(private val context: Context) {
         val ortSession = session ?: return null
         if (inW < 16 || inH < 16) return null
 
-        val clampedMax = targetMaxDim.coerceIn(160, 320)
+        val clampedMax = targetMaxDim.coerceIn(192, 320)
         val scale = if (max(inW, inH) > clampedMax) {
             clampedMax.toFloat() / max(inW, inH).toFloat()
         } else {
             1.0f
         }
-        val matW = (((inW * scale).toInt() + 8) / 16 * 16).coerceIn(112, clampedMax)
-        val matH = (((inH * scale).toInt() + 8) / 16 * 16).coerceIn(96, clampedMax)
+        // Siempre múltiplos de 32 (320x192, 256x160, 192x128) para que x0.5 sea múltiplo exacto de 16 en MobileNetV3
+        val matW = (((inW * scale).toInt() + 16) / 32 * 32).coerceIn(128, clampedMax)
+        val matH = (((inH * scale).toInt() + 16) / 32 * 32).coerceIn(96, clampedMax)
 
         if (matW != lastMatW || matH != lastMatH) {
             resetStates()

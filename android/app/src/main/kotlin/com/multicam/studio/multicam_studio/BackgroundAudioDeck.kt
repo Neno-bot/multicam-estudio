@@ -49,7 +49,7 @@ object BackgroundAudioDeck {
     var loopEnabled: Boolean = true
 
     @Volatile
-    var audioSyncDelayMs: Int = 110
+    var audioSyncDelayMs: Int = 310
 
     @Volatile
     var noiseGateEnabled: Boolean = false
@@ -137,7 +137,7 @@ object BackgroundAudioDeck {
         autoDucking?.let { this.autoDucking = it }
         monitorLocally?.let { this.monitorLocally = it }
         loopEnabled?.let { this.loopEnabled = it }
-        audioSyncDelayMs?.let { this.audioSyncDelayMs = it.coerceIn(0, 600) }
+        audioSyncDelayMs?.let { this.audioSyncDelayMs = it.coerceIn(0, 900) }
         noiseGateEnabled?.let { this.noiseGateEnabled = it }
         noiseGateThreshold?.let { this.noiseGateThreshold = it.coerceIn(0.01f, 0.14f) }
     }
@@ -237,7 +237,7 @@ object BackgroundAudioDeck {
      * 3. Retardo Lip-Sync (0..600 ms) para alinear la voz exactamente con el movimiento de labios.
      */
     fun mixIntoLivePcm(pcmBuffer: ByteArray): ByteArray {
-        val delayMs = audioSyncDelayMs.coerceIn(0, 600)
+        val delayMs = audioSyncDelayMs.coerceIn(0, 900)
         val useGate = noiseGateEnabled
         val useMixer = mixerEnabled
         if (!useMixer && !useGate && delayMs <= 0) return pcmBuffer

@@ -49,8 +49,8 @@ class VirtualSetKeyerService {
       if (texId == null || texId < 0) return null;
       return VirtualSetKeyerStartResult(
         textureId: texId,
-        width: (map['width'] as num?)?.toInt() ?? 1280,
-        height: (map['height'] as num?)?.toInt() ?? 720,
+        width: (map['width'] as num?)?.toInt() ?? 960,
+        height: (map['height'] as num?)?.toInt() ?? 540,
         ready: map['ready'] == true,
       );
     } catch (_) {

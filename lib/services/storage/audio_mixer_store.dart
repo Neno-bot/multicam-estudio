@@ -11,6 +11,10 @@ class SavedAudioMixerBank {
   final double musicGain;
   final bool autoDucking;
   final bool loopEnabled;
+  final bool autoAudioSync;
+  final int audioSyncDelayMs;
+  final bool noiseGateEnabled;
+  final double noiseGateThreshold;
 
   const SavedAudioMixerBank({
     this.tracks = const [],
@@ -18,6 +22,10 @@ class SavedAudioMixerBank {
     this.musicGain = 0.38,
     this.autoDucking = true,
     this.loopEnabled = true,
+    this.autoAudioSync = true,
+    this.audioSyncDelayMs = 310,
+    this.noiseGateEnabled = false,
+    this.noiseGateThreshold = 0.032,
   });
 }
 
@@ -105,6 +113,14 @@ class AudioMixerStore {
             : 0.38,
         autoDucking: decoded['autoDucking'] != false,
         loopEnabled: decoded['loopEnabled'] != false,
+        autoAudioSync: decoded['autoAudioSync'] != false,
+        audioSyncDelayMs: (decoded['audioSyncDelayMs'] is num)
+            ? (decoded['audioSyncDelayMs'] as num).toInt().clamp(0, 900)
+            : 310,
+        noiseGateEnabled: decoded['noiseGateEnabled'] == true,
+        noiseGateThreshold: (decoded['noiseGateThreshold'] is num)
+            ? (decoded['noiseGateThreshold'] as num).toDouble().clamp(0.01, 0.12)
+            : 0.032,
       );
     } catch (_) {
       return const SavedAudioMixerBank();
@@ -123,6 +139,10 @@ class AudioMixerStore {
         'musicGain': config.musicGain,
         'autoDucking': config.autoDucking,
         'loopEnabled': config.loopEnabled,
+        'autoAudioSync': config.autoAudioSync,
+        'audioSyncDelayMs': config.audioSyncDelayMs,
+        'noiseGateEnabled': config.noiseGateEnabled,
+        'noiseGateThreshold': config.noiseGateThreshold,
       });
       await file.writeAsString(payload, flush: true);
     } catch (_) {}
