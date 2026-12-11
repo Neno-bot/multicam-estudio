@@ -24,6 +24,17 @@ enum VideoFilterPreset {
       0.0, 0.0, 0.0, 1.0, 0.0,
     ],
   ),
+  hdClarity(
+    'Claridad HD',
+    'Rostro más nítido y limpio',
+    [0xFF22C55E, 0xFF0F766E],
+    [
+      1.15, -0.02, -0.02, 0.0, -4.0,
+      -0.02, 1.14, -0.02, 0.0, -4.0,
+      -0.02, -0.02, 1.15, 0.0, -3.0,
+      0.0, 0.0, 0.0, 1.0, 0.0,
+    ],
+  ),
   warmSkin(
     'Piel Pro',
     'Suaviza brillos y tono cálido',

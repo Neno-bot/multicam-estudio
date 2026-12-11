@@ -634,10 +634,11 @@ class DirectorController extends ChangeNotifier {
     }
     if (_virtualSetConfig.isEnabled &&
         _virtualSetConfig.cameraMode == VirtualSetCameraMode.personAi) {
-      return 280;
+      // Con el compositor desacoplado 30 FPS el video tarda ~40ms extra vs cámara normal
+      return 150;
     }
     if (_virtualSetConfig.isEnabled && _virtualSetConfig.cameraMode.usesKeyer) {
-      return 160;
+      return 130;
     }
     return 110;
   }
@@ -990,6 +991,29 @@ class DirectorController extends ChangeNotifier {
     _safeNotify();
   }
 
+  void setVirtualSetPerformanceMode(VirtualSetPerformanceMode perfMode) {
+    _virtualSetConfig =
+        _virtualSetConfig.copyWith(performanceMode: perfMode);
+    if (_virtualSetConfig.isEnabled && _virtualSetConfig.cameraMode.usesKeyer) {
+      _virtualSetKeyer.updateConfig(
+        mode: _virtualSetConfig.cameraMode.nativeKeyerMode,
+        performanceMode: perfMode.nativeId,
+      );
+    }
+    _safeNotify();
+  }
+
+  void setVirtualSetHdSharpen(bool enabled) {
+    _virtualSetConfig = _virtualSetConfig.copyWith(hdSharpenEnabled: enabled);
+    if (_virtualSetConfig.isEnabled && _virtualSetConfig.cameraMode.usesKeyer) {
+      _virtualSetKeyer.updateConfig(
+        mode: _virtualSetConfig.cameraMode.nativeKeyerMode,
+        hdSharpen: enabled,
+      );
+    }
+    _safeNotify();
+  }
+
   // === Filtros de Cámara en tiempo real (GPU) ===
   void selectVideoFilter(VideoFilterPreset preset) {
     _videoFilterConfig = _videoFilterConfig.copyWith(preset: preset);
@@ -1063,6 +1087,8 @@ class DirectorController extends ChangeNotifier {
         smoothness: _virtualSetConfig.keyerSmoothness,
         lightWrap: _virtualSetConfig.lightWrapEnabled,
         lightWrapColor: _virtualSetConfig.builtInSet.lightWrapRgb,
+        performanceMode: _virtualSetConfig.performanceMode.nativeId,
+        hdSharpen: _virtualSetConfig.hdSharpenEnabled,
       );
       return;
     }
@@ -1077,6 +1103,8 @@ class DirectorController extends ChangeNotifier {
       smoothness: _virtualSetConfig.keyerSmoothness,
       lightWrap: _virtualSetConfig.lightWrapEnabled,
       lightWrapColor: _virtualSetConfig.builtInSet.lightWrapRgb,
+      performanceMode: _virtualSetConfig.performanceMode.nativeId,
+      hdSharpen: _virtualSetConfig.hdSharpenEnabled,
     );
     if (_isDisposed) return;
 

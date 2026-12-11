@@ -29,6 +29,8 @@ class VirtualSetKeyerService {
     double smoothness = 0.18,
     bool lightWrap = true,
     int lightWrapColor = 0x38BDF8,
+    String performanceMode = 'auto',
+    bool hdSharpen = true,
   }) async {
     try {
       final raw = await _channel.invokeMethod<dynamic>('startKeyer', {
@@ -38,6 +40,8 @@ class VirtualSetKeyerService {
         'smoothness': smoothness,
         'lightWrap': lightWrap,
         'lightWrapColor': lightWrapColor,
+        'performanceMode': performanceMode,
+        'hdSharpen': hdSharpen,
       });
       if (raw is! Map) return null;
       final map = Map<String, dynamic>.from(raw);
@@ -45,8 +49,8 @@ class VirtualSetKeyerService {
       if (texId == null || texId < 0) return null;
       return VirtualSetKeyerStartResult(
         textureId: texId,
-        width: (map['width'] as num?)?.toInt() ?? 960,
-        height: (map['height'] as num?)?.toInt() ?? 540,
+        width: (map['width'] as num?)?.toInt() ?? 1280,
+        height: (map['height'] as num?)?.toInt() ?? 720,
         ready: map['ready'] == true,
       );
     } catch (_) {
@@ -60,6 +64,8 @@ class VirtualSetKeyerService {
     double? smoothness,
     bool? lightWrap,
     int? lightWrapColor,
+    String? performanceMode,
+    bool? hdSharpen,
   }) async {
     try {
       await _channel.invokeMethod<dynamic>('updateConfig', {
@@ -68,6 +74,8 @@ class VirtualSetKeyerService {
         if (smoothness != null) 'smoothness': smoothness,
         if (lightWrap != null) 'lightWrap': lightWrap,
         if (lightWrapColor != null) 'lightWrapColor': lightWrapColor,
+        if (performanceMode != null) 'performanceMode': performanceMode,
+        if (hdSharpen != null) 'hdSharpen': hdSharpen,
       });
     } catch (_) {}
   }

@@ -5,7 +5,8 @@ enum VideoQualityProfile {
     width: 854,
     height: 480,
     frameRate: 30,
-    maxBitrateKbps: 2000,
+    minBitrateKbps: 900,
+    maxBitrateKbps: 2500,
   ),
   hd720p(
     id: '720p',
@@ -13,7 +14,8 @@ enum VideoQualityProfile {
     width: 1280,
     height: 720,
     frameRate: 30,
-    maxBitrateKbps: 4800,
+    minBitrateKbps: 2200,
+    maxBitrateKbps: 6000,
   ),
   fhd1080p(
     id: '1080p',
@@ -21,7 +23,8 @@ enum VideoQualityProfile {
     width: 1920,
     height: 1080,
     frameRate: 30,
-    maxBitrateKbps: 8500,
+    minBitrateKbps: 3800,
+    maxBitrateKbps: 10000,
   );
 
   final String id;
@@ -29,6 +32,7 @@ enum VideoQualityProfile {
   final int width;
   final int height;
   final int frameRate;
+  final int minBitrateKbps;
   final int maxBitrateKbps;
 
   const VideoQualityProfile({
@@ -37,6 +41,7 @@ enum VideoQualityProfile {
     required this.width,
     required this.height,
     required this.frameRate,
+    required this.minBitrateKbps,
     required this.maxBitrateKbps,
   });
 

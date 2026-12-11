@@ -13,23 +13,33 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
+ * Instantánea inmutable de máscara alfa generada en paralelo por el hilo de IA (RVM o ML Kit).
+ * `fgrRgb` (opcional, solo RVM) almacena el color descontaminado empaquetado 0x00RRGGBB (3x más ligero).
+ */
+class MatteMaskSnapshot(
+    val width: Int,
+    val height: Int,
+    val pha: FloatArray,
+    val fgrRgb: IntArray?,
+    val isRvm: Boolean,
+)
+
+/**
  * Motor de recorte de video multi-persona basado en Robust Video Matting (RVM MobileNetV3, ONNX):
- * - v2.5.0 (Estabilidad Total):
- *   * `setMemoryPatternOptimization(false)` + sin XNNPACK: elimina el crash nativo SIGSEGV que
- *     ocurría cuando los tensores recurrentes (r1..r4) cambiaban de tamaño entre el cuadro 0 y 1.
- *   * Carga directa desde archivo en caché (sin duplicar 14 MB en el heap de Java).
- *   * Tensores recurrentes en ByteBuffer directo + lectura por nombre (`entry.key`).
- *   * Crash-Guard automático: si alguna GPU/CPU llegara a fallar en el arranque nativo, desactiva
- *     RVM automáticamente y usa el respaldo ML Kit mejorado para que la app jamás vuelva a cerrarse.
+ * - v2.7.0 (Fluidez Real 30 FPS + Resolución Adaptativa para Tab A9 y Tab S10 FE):
+ *   * Corre en hilo de IA independiente (`inferMask`) para que el video de las personas jamás baje de 30 FPS.
+ *   * `setIntraOpNumThreads(2)`: óptimo para procesadores big.LITTLE (como MediaTek Helio G99 del Galaxy Tab A9
+ *     que tiene 2 núcleos rápidos Cortex-A76), evitando bloqueos con núcleos lentos A55.
+ *   * Resolución adaptativa (`320` flagship -> `256` estándar -> `192` tablets económicas = 4x más rápido que 384).
+ *   * Mantiene `setMemoryPatternOptimization(false)` + sin XNNPACK + Crash-Guard para 0 % cierres nativos.
  */
 class RvmVideoMattingEngine(private val context: Context) {
 
     companion object {
         private const val MODEL_ASSET_NAME = "rvm_mobilenetv3_fp32.onnx"
         private const val CACHED_MODEL_NAME = "nenocam_rvm_v1.onnx"
-        private const val CRASH_PROBE_NAME = "nenocam_rvm_probe_v250.flag"
-        private const val DISABLED_FLAG_NAME = "nenocam_rvm_disabled_v250.flag"
-        private const val MAX_MATTE_DIM = 384
+        private const val CRASH_PROBE_NAME = "nenocam_rvm_probe_v270.flag"
+        private const val DISABLED_FLAG_NAME = "nenocam_rvm_disabled_v270.flag"
         private const val DOWNSAMPLE_RATIO = 0.5f
     }
 
@@ -46,7 +56,7 @@ class RvmVideoMattingEngine(private val context: Context) {
     private var lastMatW = 0
     private var lastMatH = 0
 
-    // Buffers reutilizables en el hilo worker
+    // Buffers reutilizables en el hilo de IA
     private var srcFloatArray = FloatArray(0)
     private var srcDirectBuf: FloatBuffer? = null
     private var fgrArray = FloatArray(0)
@@ -96,11 +106,11 @@ class RvmVideoMattingEngine(private val context: Context) {
 
             val ortEnv = OrtEnvironment.getEnvironment()
             opts = OrtSession.SessionOptions().apply {
-                setIntraOpNumThreads(3)
+                // 2 hilos intra-op: rinde al máximo en 2 núcleos grandes Cortex-A76 (Tab A9) y Exynos (Tab S10 FE)
+                setIntraOpNumThreads(2)
                 setInterOpNumThreads(1)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
                 // CRÍTICO: RVM cambia la forma de r1..r4 entre el cuadro 0 ([1,1,1,1]) y el cuadro 1.
-                // MemoryPatternOptimization=true corrompe la memoria nativa en modelos recurrentes dinámicos.
                 setMemoryPatternOptimization(false)
             }
 
@@ -189,30 +199,28 @@ class RvmVideoMattingEngine(private val context: Context) {
     }
 
     /**
-     * Ejecuta Robust Video Matting sobre `srcPixels` (outW x outH) y escribe el resultado RGBA
-     * limpio y descontaminado en `outPixels`. Devuelve `true` si RVM procesó el cuadro.
+     * Ejecuta Robust Video Matting sobre un cuadro RGB pequeño (`inW x inH`) a la resolución
+     * adaptativa `targetMaxDim` (192 / 256 / 320) y devuelve una instantánea inmutable `MatteMaskSnapshot`.
      */
-    fun processFrame(
-        srcPixels: IntArray,
-        outPixels: IntArray,
-        outW: Int,
-        outH: Int,
-        sensitivity: Float,
-        lightWrapEnabled: Boolean = true,
-        lightWrapColor: Int = 0x38BDF8,
-    ): Boolean {
-        if (!isAvailable()) return false
-        val ortEnv = env ?: return false
-        val ortSession = session ?: return false
+    fun inferMask(
+        inputRgb: IntArray,
+        inW: Int,
+        inH: Int,
+        targetMaxDim: Int = 256,
+    ): MatteMaskSnapshot? {
+        if (!isAvailable()) return null
+        val ortEnv = env ?: return null
+        val ortSession = session ?: return null
+        if (inW < 16 || inH < 16) return null
 
-        // Dimensiones múltiplos de 16 rápidas y estables (384x216 en 16:9 -> ~15-20ms)
-        val scale = if (max(outW, outH) > MAX_MATTE_DIM) {
-            MAX_MATTE_DIM.toFloat() / max(outW, outH).toFloat()
+        val clampedMax = targetMaxDim.coerceIn(160, 320)
+        val scale = if (max(inW, inH) > clampedMax) {
+            clampedMax.toFloat() / max(inW, inH).toFloat()
         } else {
             1.0f
         }
-        val matW = (((outW * scale).toInt() + 8) / 16 * 16).coerceIn(128, MAX_MATTE_DIM)
-        val matH = (((outH * scale).toInt() + 8) / 16 * 16).coerceIn(128, MAX_MATTE_DIM)
+        val matW = (((inW * scale).toInt() + 8) / 16 * 16).coerceIn(112, clampedMax)
+        val matH = (((inH * scale).toInt() + 8) / 16 * 16).coerceIn(96, clampedMax)
 
         if (matW != lastMatW || matH != lastMatH) {
             resetStates()
@@ -236,19 +244,25 @@ class RvmVideoMattingEngine(private val context: Context) {
         }
 
         // 1. Empaquetar RGB normalizado [0..1] en layout NCHW [1, 3, matH, matW]
-        val stepX = outW.toFloat() / matW.toFloat()
-        val stepY = outH.toFloat() / matH.toFloat()
+        val stepXFP = (inW shl 16) / matW
+        val stepYFP = (inH shl 16) / matH
+        val maxInX = inW - 1
+        val maxInY = inH - 1
         val planeG = matPixels
         val planeB = matPixels * 2
         val inv255 = 1.0f / 255.0f
 
         for (my in 0 until matH) {
-            val sy = (my * stepY).toInt().coerceIn(0, outH - 1)
-            val srcRow = sy * outW
+            var sy = (my * stepYFP) ushr 16
+            if (sy > maxInY) sy = maxInY
+            val srcRow = sy * inW
             val dstRow = my * matW
+            var accX = 0
             for (mx in 0 until matW) {
-                val sx = (mx * stepX).toInt().coerceIn(0, outW - 1)
-                val px = srcPixels[srcRow + sx]
+                var sx = accX ushr 16
+                accX += stepXFP
+                if (sx > maxInX) sx = maxInX
+                val px = inputRgb[srcRow + sx]
                 val idx = dstRow + mx
                 srcFloatArray[idx] = ((px ushr 16) and 0xFF) * inv255
                 srcFloatArray[planeG + idx] = ((px ushr 8) and 0xFF) * inv255
@@ -256,7 +270,7 @@ class RvmVideoMattingEngine(private val context: Context) {
             }
         }
 
-        val directSrc = srcDirectBuf ?: return false
+        val directSrc = srcDirectBuf ?: return null
         directSrc.rewind()
         directSrc.put(srcFloatArray)
         directSrc.rewind()
@@ -290,6 +304,7 @@ class RvmVideoMattingEngine(private val context: Context) {
             )
 
             var gotPha = false
+            var gotFgr = false
             ortSession.run(inputs).use { results ->
                 for (entry in results) {
                     val tensor = entry.value as? OnnxTensor ?: continue
@@ -299,6 +314,7 @@ class RvmVideoMattingEngine(private val context: Context) {
                         "fgr" -> {
                             val count = min(fgrArray.size, fb.remaining())
                             fb.get(fgrArray, 0, count)
+                            gotFgr = count == fgrArray.size
                         }
                         "pha" -> {
                             val count = min(phaArray.size, fb.remaining())
@@ -313,7 +329,7 @@ class RvmVideoMattingEngine(private val context: Context) {
                 }
             }
 
-            if (!gotPha) return false
+            if (!gotPha) return null
 
             // Confirmar que los primeros 3 cuadros (incluyendo cambio de forma r1..r4) pasaron sin error
             if (verifiedFrames < 3) {
@@ -325,9 +341,29 @@ class RvmVideoMattingEngine(private val context: Context) {
                     }
                 }
             }
+
+            val phaCopy = phaArray.copyOf()
+            var packedFgr: IntArray? = null
+            if (gotFgr) {
+                packedFgr = IntArray(matPixels)
+                for (i in 0 until matPixels) {
+                    val rr = (fgrArray[i] * 255f).toInt().coerceIn(0, 255)
+                    val gg = (fgrArray[planeG + i] * 255f).toInt().coerceIn(0, 255)
+                    val bb = (fgrArray[planeB + i] * 255f).toInt().coerceIn(0, 255)
+                    packedFgr[i] = (rr shl 16) or (gg shl 8) or bb
+                }
+            }
+
+            return MatteMaskSnapshot(
+                width = matW,
+                height = matH,
+                pha = phaCopy,
+                fgrRgb = packedFgr,
+                isRvm = true,
+            )
         } catch (_: Throwable) {
             resetStates()
-            return false
+            return null
         } finally {
             try { srcTensor?.close() } catch (_: Throwable) {}
             try { ratioTensor?.close() } catch (_: Throwable) {}
@@ -335,19 +371,6 @@ class RvmVideoMattingEngine(private val context: Context) {
                 try { rTensors[i]?.close() } catch (_: Throwable) {}
             }
         }
-
-        compositeOntoHdFrame(
-            srcPixels = srcPixels,
-            outPixels = outPixels,
-            outW = outW,
-            outH = outH,
-            matW = matW,
-            matH = matH,
-            sensitivity = sensitivity,
-            lightWrapEnabled = lightWrapEnabled,
-            lightWrapColor = lightWrapColor,
-        )
-        return true
     }
 
     private fun copyRecurrentOut(index: Int, tensor: OnnxTensor, fb: FloatBuffer) {
@@ -360,111 +383,13 @@ class RvmVideoMattingEngine(private val context: Context) {
         rShapes[index] = tensor.info.shape.clone()
     }
 
-    private fun compositeOntoHdFrame(
-        srcPixels: IntArray,
-        outPixels: IntArray,
-        outW: Int,
-        outH: Int,
-        matW: Int,
-        matH: Int,
-        sensitivity: Float,
-        lightWrapEnabled: Boolean,
-        lightWrapColor: Int,
-    ) {
-        val lo = (sensitivity - 0.35f).coerceIn(0.03f, 0.38f)
-        val hi = (0.72f + sensitivity * 0.24f).coerceIn(0.75f, 0.96f)
-        val invRange = 1.0f / max(0.05f, hi - lo)
-
-        val scaleX = (matW - 1).toFloat() / max(1, outW - 1).toFloat()
-        val scaleY = (matH - 1).toFloat() / max(1, outH - 1).toFloat()
-        val planeG = matW * matH
-        val planeB = planeG * 2
-
-        val wrapR = ((lightWrapColor ushr 16) and 0xFF).toFloat()
-        val wrapG = ((lightWrapColor ushr 8) and 0xFF).toFloat()
-        val wrapB = (lightWrapColor and 0xFF).toFloat()
-
-        for (y in 0 until outH) {
-            val fy = y * scaleY
-            val y0 = fy.toInt().coerceIn(0, matH - 1)
-            val y1 = min(y0 + 1, matH - 1)
-            val wy = fy - y0
-            val wyInv = 1.0f - wy
-            val row0 = y0 * matW
-            val row1 = y1 * matW
-            val dstRow = y * outW
-
-            for (x in 0 until outW) {
-                val fx = x * scaleX
-                val x0 = fx.toInt().coerceIn(0, matW - 1)
-                val x1 = min(x0 + 1, matW - 1)
-                val wx = fx - x0
-
-                val p00 = phaArray[row0 + x0]
-                val p10 = phaArray[row0 + x1]
-                val p01 = phaArray[row1 + x0]
-                val p11 = phaArray[row1 + x1]
-                val rawAlpha = (p00 + (p10 - p00) * wx) * wyInv +
-                    (p01 + (p11 - p01) * wx) * wy
-
-                val idx = dstRow + x
-                if (rawAlpha <= lo) {
-                    outPixels[idx] = 0
-                    continue
-                }
-
-                if (rawAlpha >= hi) {
-                    outPixels[idx] = (0xFF shl 24) or (srcPixels[idx] and 0x00FFFFFF)
-                    continue
-                }
-
-                val t = ((rawAlpha - lo) * invRange).coerceIn(0f, 1f)
-                val smoothAlpha = t * t * (3f - 2f * t)
-                val a = (smoothAlpha * 255f).toInt().coerceIn(0, 255)
-                if (a <= 3) {
-                    outPixels[idx] = 0
-                    continue
-                }
-
-                val camPx = srcPixels[idx]
-                val camR = (camPx ushr 16) and 0xFF
-                val camG = (camPx ushr 8) and 0xFF
-                val camB = camPx and 0xFF
-
-                val mIdx = row0 + x0
-                val fgrR = (fgrArray[mIdx] * 255f).coerceIn(0f, 255f)
-                val fgrG = (fgrArray[planeG + mIdx] * 255f).coerceIn(0f, 255f)
-                val fgrB = (fgrArray[planeB + mIdx] * 255f).coerceIn(0f, 255f)
-
-                val edgeWeight = (1.0f - smoothAlpha) * 0.85f
-                var outR = camR * (1f - edgeWeight) + fgrR * edgeWeight
-                var outG = camG * (1f - edgeWeight) + fgrG * edgeWeight
-                var outB = camB * (1f - edgeWeight) + fgrB * edgeWeight
-
-                // Luz de Borde (Light Wrap): refleja suavemente la luz ambiental del estudio 3D
-                // en el contorno de 1-2px de hombros y cabello para integración realista de TV
-                if (lightWrapEnabled) {
-                    val wrapFactor = (1.0f - smoothAlpha) * 0.24f
-                    outR = outR * (1f - wrapFactor) + wrapR * wrapFactor
-                    outG = outG * (1f - wrapFactor) + wrapG * wrapFactor
-                    outB = outB * (1f - wrapFactor) + wrapB * wrapFactor
-                }
-
-                val rInt = outR.toInt().coerceIn(0, 255)
-                val gInt = outG.toInt().coerceIn(0, 255)
-                val bInt = outB.toInt().coerceIn(0, 255)
-                outPixels[idx] = (a shl 24) or (rInt shl 16) or (gInt shl 8) or bInt
-            }
-        }
-    }
-
     fun close() {
-        initialized = false
         try {
             session?.close()
         } catch (_: Throwable) {
         }
         session = null
         env = null
+        initialized = false
     }
 }

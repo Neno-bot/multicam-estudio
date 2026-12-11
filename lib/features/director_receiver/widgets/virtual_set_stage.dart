@@ -238,7 +238,7 @@ class _VirtualSetStageState extends State<VirtualSetStage>
                               height: 100.0,
                               child: Texture(
                                 textureId: widget.keyedTextureId!,
-                                filterQuality: FilterQuality.medium,
+                                filterQuality: FilterQuality.high,
                               ),
                             ),
                           ),

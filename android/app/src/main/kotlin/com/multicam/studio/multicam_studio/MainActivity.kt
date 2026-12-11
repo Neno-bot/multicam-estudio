@@ -296,6 +296,8 @@ class MainActivity : FlutterActivity() {
                         val smoothness = call.argument<Double>("smoothness")?.toFloat() ?: 0.18f
                         val lightWrap = call.argument<Boolean>("lightWrap") ?: true
                         val lightWrapColor = call.argument<Number>("lightWrapColor")?.toInt() ?: 0x38BDF8
+                        val performanceMode = call.argument<String>("performanceMode") ?: "auto"
+                        val hdSharpen = call.argument<Boolean>("hdSharpen") ?: true
                         if (trackId.isNullOrBlank()) {
                             result.success(null)
                             return@setMethodCallHandler
@@ -308,6 +310,8 @@ class MainActivity : FlutterActivity() {
                                 smoothness,
                                 lightWrap,
                                 lightWrapColor,
+                                performanceMode,
+                                hdSharpen,
                             ),
                         )
                     }
@@ -318,7 +322,17 @@ class MainActivity : FlutterActivity() {
                         val smoothness = call.argument<Double>("smoothness")?.toFloat()
                         val lightWrap = call.argument<Boolean>("lightWrap")
                         val lightWrapColor = call.argument<Number>("lightWrapColor")?.toInt()
-                        keyer.updateConfig(mode, sensitivity, smoothness, lightWrap, lightWrapColor)
+                        val performanceMode = call.argument<String>("performanceMode")
+                        val hdSharpen = call.argument<Boolean>("hdSharpen")
+                        keyer.updateConfig(
+                            mode,
+                            sensitivity,
+                            smoothness,
+                            lightWrap,
+                            lightWrapColor,
+                            performanceMode,
+                            hdSharpen,
+                        )
                         result.success(keyer.getStatus())
                     }
 

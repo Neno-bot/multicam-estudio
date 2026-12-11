@@ -27,7 +27,23 @@ class CameraWebRTCService {
     'sdpSemantics': 'unified-plan',
   };
 
-  Map<String, dynamic> _buildVideoConstraints(VideoQualityProfile profile) {
+  Map<String, dynamic> _buildMandatoryVideoConstraints(
+    VideoQualityProfile profile,
+  ) {
+    return <String, dynamic>{
+      'facingMode': _isFrontCamera ? 'user' : 'environment',
+      'mandatory': <String, dynamic>{
+        'minWidth': '${profile.width}',
+        'minHeight': '${profile.height}',
+        'minFrameRate': '${profile.frameRate}',
+      },
+      'optional': <dynamic>[],
+    };
+  }
+
+  Map<String, dynamic> _buildFallbackVideoConstraints(
+    VideoQualityProfile profile,
+  ) {
     return <String, dynamic>{
       'facingMode': _isFrontCamera ? 'user' : 'environment',
       'width': {'ideal': profile.width},
@@ -36,16 +52,31 @@ class CameraWebRTCService {
     };
   }
 
-  /// Inicializa cámara en Full HD 1080p por defecto y micrófono silenciado
+  Future<MediaStream> _openCameraStream({
+    required VideoQualityProfile profile,
+    required bool withAudio,
+  }) async {
+    // 1. Intentar captura Android estricta (evita que Camera2 caiga a 480p/15fps borroso)
+    try {
+      return await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+        'audio': withAudio,
+        'video': _buildMandatoryVideoConstraints(profile),
+      });
+    } catch (_) {
+      // 2. Fallback seguro con constraints 'ideal' para sensores con resoluciones distintas
+      return navigator.mediaDevices.getUserMedia(<String, dynamic>{
+        'audio': withAudio,
+        'video': _buildFallbackVideoConstraints(profile),
+      });
+    }
+  }
+
+  /// Inicializa cámara en Full HD 1080p30 por defecto y micrófono silenciado
   Future<MediaStream> initLocalMedia({
     VideoQualityProfile profile = VideoQualityProfile.fhd1080p,
   }) async {
     _qualityProfile = profile;
-    final constraints = <String, dynamic>{
-      'audio': true,
-      'video': _buildVideoConstraints(profile),
-    };
-    _localStream = await navigator.mediaDevices.getUserMedia(constraints);
+    _localStream = await _openCameraStream(profile: profile, withAudio: true);
     for (final track in _localStream!.getAudioTracks()) {
       track.enabled = !_isMuted;
     }
@@ -64,9 +95,12 @@ class CameraWebRTCService {
     _peerConnection!.onConnectionState = (state) {
       onConnectionState(state);
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-        // Aplicar bitrate alto y resolución nativa 1.0x una vez conectado ICE
+        // Aplicar piso y techo de bitrate HD + 30 FPS reales sin degradación una vez conectado ICE
         _applyVideoEncodingParams(_qualityProfile);
         Future<void>.delayed(const Duration(milliseconds: 1200), () {
+          _applyVideoEncodingParams(_qualityProfile);
+        });
+        Future<void>.delayed(const Duration(milliseconds: 3500), () {
           _applyVideoEncodingParams(_qualityProfile);
         });
       }
@@ -127,10 +161,7 @@ class CameraWebRTCService {
       await setTorch(false);
     }
 
-    final newStream = await navigator.mediaDevices.getUserMedia({
-      'audio': false,
-      'video': _buildVideoConstraints(profile),
-    });
+    final newStream = await _openCameraStream(profile: profile, withAudio: false);
 
     final newVideoTrack = newStream.getVideoTracks().first;
     final oldVideoTracks = _localStream?.getVideoTracks() ?? [];
@@ -162,7 +193,7 @@ class CameraWebRTCService {
     return _localStream;
   }
 
-  /// Ajusta bitrate alto y escala 1.0x usando la API oficial de RTCRtpSender (100% seguro)
+  /// Ajusta bitrate mínimo/máximo HD, 30 FPS y cero degradación borrosa vía API oficial RTCRtpSender
   Future<void> _applyVideoEncodingParams(VideoQualityProfile profile) async {
     if (_peerConnection == null) return;
     try {
@@ -172,19 +203,34 @@ class CameraWebRTCService {
           final params = sender.parameters;
           if (params.encodings != null && params.encodings!.isNotEmpty) {
             final enc = params.encodings!.first;
+            enc.minBitrate = profile.minBitrateKbps * 1000;
             enc.maxBitrate = profile.maxBitrateKbps * 1000;
             enc.maxFramerate = profile.frameRate;
             enc.scaleResolutionDownBy = 1.0;
+            params.degradationPreference = RTCDegradationPreference.DISABLED;
             try {
               await sender.setParameters(params);
             } catch (_) {
-              // Fallback conservador si el dispositivo solo acepta maxBitrate
-              final fallbackParams = sender.parameters;
-              if (fallbackParams.encodings != null &&
-                  fallbackParams.encodings!.isNotEmpty) {
-                fallbackParams.encodings!.first.maxBitrate =
-                    profile.maxBitrateKbps * 1000;
-                await sender.setParameters(fallbackParams);
+              // Fallback 1: mantener resolución y maxBitrate si el dispositivo no acepta DISABLED/minBitrate
+              try {
+                final midParams = sender.parameters;
+                if (midParams.encodings != null &&
+                    midParams.encodings!.isNotEmpty) {
+                  midParams.encodings!.first.maxBitrate =
+                      profile.maxBitrateKbps * 1000;
+                  midParams.encodings!.first.maxFramerate = profile.frameRate;
+                  midParams.encodings!.first.scaleResolutionDownBy = 1.0;
+                  await sender.setParameters(midParams);
+                }
+              } catch (_) {
+                // Fallback 2 conservador: solo maxBitrate
+                final fallbackParams = sender.parameters;
+                if (fallbackParams.encodings != null &&
+                    fallbackParams.encodings!.isNotEmpty) {
+                  fallbackParams.encodings!.first.maxBitrate =
+                      profile.maxBitrateKbps * 1000;
+                  await sender.setParameters(fallbackParams);
+                }
               }
             }
           }
@@ -203,6 +249,7 @@ class CameraWebRTCService {
       await Helper.switchCamera(videoTracks.first);
       _isFrontCamera = !_isFrontCamera;
       _zoomLevel = 1.0;
+      await _applyVideoEncodingParams(_qualityProfile);
     }
   }
 

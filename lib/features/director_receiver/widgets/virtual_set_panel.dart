@@ -219,7 +219,7 @@ class VirtualSetPanel extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       cfg.cameraMode == VirtualSetCameraMode.personAi
-                          ? 'Sin tela verde: recorta a la persona en tiempo real y la coloca frente al estudio.'
+                          ? 'Video en vivo 30 FPS: gestos reales sin retraso (Auto se adapta a Tab A9 y Tab S10).'
                           : 'Chroma TV: coloca tela ${cfg.cameraMode == VirtualSetCameraMode.chromaGreen ? "verde" : "azul"} detrás para recorte profesional.',
                       style: TextStyle(
                         fontSize: 8.2,
@@ -227,6 +227,26 @@ class VirtualSetPanel extends StatelessWidget {
                         height: 1.25,
                       ),
                     ),
+                    if (cfg.cameraMode == VirtualSetCameraMode.personAi) ...[
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: VirtualSetPerformanceMode.values.map((pm) {
+                          return _SetPill(
+                            label: pm.label,
+                            selected: cfg.performanceMode == pm,
+                            accent: pm == VirtualSetPerformanceMode.fast
+                                ? const Color(0xFF22C55E)
+                                : pm == VirtualSetPerformanceMode.hq
+                                    ? const Color(0xFFF59E0B)
+                                    : const Color(0xFF38BDF8),
+                            onTap: () =>
+                                ctrl.setVirtualSetPerformanceMode(pm),
+                          );
+                        }).toList(),
+                      ),
+                    ],
                     Row(
                       children: [
                         const Text(
@@ -408,7 +428,7 @@ class VirtualSetPanel extends StatelessWidget {
                         onTap: () =>
                             ctrl.setVirtualSetParticles(!cfg.particlesEnabled),
                       ),
-                      if (cfg.cameraMode.usesKeyer)
+                      if (cfg.cameraMode.usesKeyer) ...[
                         _SetPill(
                           label: 'Luz Borde',
                           selected: cfg.lightWrapEnabled,
@@ -416,6 +436,14 @@ class VirtualSetPanel extends StatelessWidget {
                           onTap: () => ctrl
                               .setVirtualSetLightWrap(!cfg.lightWrapEnabled),
                         ),
+                        _SetPill(
+                          label: 'Nitidez HD',
+                          selected: cfg.hdSharpenEnabled,
+                          accent: const Color(0xFF22C55E),
+                          onTap: () => ctrl
+                              .setVirtualSetHdSharpen(!cfg.hdSharpenEnabled),
+                        ),
+                      ],
                     ],
                   ),
                   Row(

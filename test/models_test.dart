@@ -268,7 +268,11 @@ void main() {
       expect(vset.desk, VirtualStudioDesk.none);
       expect(vset.desk.hasDesk, false);
       expect(vset.lightWrapEnabled, true);
+      expect(vset.performanceMode, VirtualSetPerformanceMode.auto);
+      expect(vset.hdSharpenEnabled, true);
       expect(VirtualStudioDesk.values.length, 5);
+      expect(VideoQualityProfile.fhd1080p.minBitrateKbps, greaterThanOrEqualTo(3000));
+      expect(VideoQualityProfile.fhd1080p.maxBitrateKbps, greaterThanOrEqualTo(9000));
       expect(BuiltInVirtualSet.values.length, 5);
       for (final s in BuiltInVirtualSet.values) {
         expect(s.assetPath.startsWith('assets/virtual_sets/set_'), true);

@@ -283,6 +283,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                               ? _buildVideoLayer(widget.localVideoController!)
                               : RTCVideoView(
                                   widget.programRenderer,
+                                  filterQuality: FilterQuality.medium,
                                   objectFit: RTCVideoViewObjectFit
                                       .RTCVideoViewObjectFitCover,
                                 ),
@@ -297,6 +298,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                         hasFullscreenMedia
                             ? widget.programRenderer
                             : widget.secondaryRenderer!,
+                        filterQuality: FilterQuality.medium,
                         objectFit:
                             RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                       ),
@@ -312,6 +314,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                 return RTCVideoView(
                   widget.programRenderer,
                   key: const ValueKey('pgm-rtc-view'),
+                  filterQuality: FilterQuality.medium,
                   objectFit: widget.fillFrame
                       ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
                       : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
@@ -417,6 +420,7 @@ class _LiveProgramMonitorState extends State<LiveProgramMonitor> {
                           aspectRatio: 16 / 9,
                           child: RTCVideoView(
                             pipRenderer,
+                            filterQuality: FilterQuality.medium,
                             objectFit: RTCVideoViewObjectFit
                                 .RTCVideoViewObjectFitCover,
                           ),

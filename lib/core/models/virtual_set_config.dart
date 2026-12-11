@@ -126,6 +126,24 @@ enum VirtualSetMotion {
   }
 }
 
+/// Modo de fluidez IA para adaptar el recorte a cualquier tablet (Tab A9 vs Tab S10 FE)
+enum VirtualSetPerformanceMode {
+  auto('Auto', 'auto'),
+  fast('Fluido 30fps', 'fast'),
+  hq('Ultra HD', 'hq');
+
+  final String label;
+  final String nativeId;
+  const VirtualSetPerformanceMode(this.label, this.nativeId);
+
+  static VirtualSetPerformanceMode fromName(String? raw) {
+    for (final p in VirtualSetPerformanceMode.values) {
+      if (p.name == raw || p.nativeId == raw) return p;
+    }
+    return VirtualSetPerformanceMode.auto;
+  }
+}
+
 /// Escenario personalizado subido por el usuario (Foto 16:9 o Video MP4 en bucle)
 class CustomVirtualSetItem {
   final String id;
@@ -173,6 +191,8 @@ class VirtualSetConfig {
   final VirtualStudioDesk desk; // Quitable en 1 toque (por defecto none)
   final double deskScale; // 0.70 .. 1.30
   final bool lightWrapEnabled; // Luz de borde ambiental del estudio sobre hombros/cabello
+  final VirtualSetPerformanceMode performanceMode; // Auto / Fluido 30fps (Tab A9) / Ultra HD
+  final bool hdSharpenEnabled; // Nitidez HD broadcast con coring anti-ruido sobre la persona
 
   const VirtualSetConfig({
     this.isEnabled = false,
@@ -190,6 +210,8 @@ class VirtualSetConfig {
     this.desk = VirtualStudioDesk.none,
     this.deskScale = 1.0,
     this.lightWrapEnabled = true,
+    this.performanceMode = VirtualSetPerformanceMode.auto,
+    this.hdSharpenEnabled = true,
   });
 
   VirtualSetConfig copyWith({
@@ -209,6 +231,8 @@ class VirtualSetConfig {
     VirtualStudioDesk? desk,
     double? deskScale,
     bool? lightWrapEnabled,
+    VirtualSetPerformanceMode? performanceMode,
+    bool? hdSharpenEnabled,
   }) {
     return VirtualSetConfig(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -227,6 +251,8 @@ class VirtualSetConfig {
       desk: desk ?? this.desk,
       deskScale: deskScale ?? this.deskScale,
       lightWrapEnabled: lightWrapEnabled ?? this.lightWrapEnabled,
+      performanceMode: performanceMode ?? this.performanceMode,
+      hdSharpenEnabled: hdSharpenEnabled ?? this.hdSharpenEnabled,
     );
   }
 }
