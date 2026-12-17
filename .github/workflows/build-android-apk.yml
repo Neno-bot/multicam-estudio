@@ -258,8 +258,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.7.1 (Fix Persona Invisible en SET 3D Tab A9 + Calibración Real Lip-Sync Voz)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Corrige el fallo donde la persona desaparecía al activar SET 3D en Galaxy Tab A9 (textura 960x540 1:1 + FilterQuality.medium estable en GPU Mali/MediaTek + dimensiones RVM múltiplos de 32 + guardia anti-máscara vacía) y calibra Auto Sync de voz al retraso real de cámara Wi-Fi (310-350 ms, rango 0-900 ms con botones finos -20ms/+20ms y guardado permanente)." \
+              --title "NenoCam Studio v2.8.0 (Conexión Universal Cualquier Wi-Fi + Fix Desvanecimiento y Halo Cabello en SET 3D)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Conexión Wi-Fi universal en cualquier router/hotspot (MulticastLock nativo, filtro anti-4G/VPN, broadcast de subred + escaneo automático TCP /24 cuando el router bloquea UDP/mDNS, cambio de Wi-Fi en vivo y STUN de respaldo). En SET 3D corrige el desvanecimiento de personas quietas (downsample_ratio 1.0 + anti-deriva RVM + cambio limpio a ML Kit Turbo en Tab A9) y elimina el halo blanco alrededor del cabello oscuro (Matte Choke anti-halo + Luz Borde opcional)." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -269,7 +269,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.7.1 (Fix Persona Invisible en SET 3D Tab A9 + Calibración Real Lip-Sync Voz)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Corrige el fallo donde la persona desaparecía al activar SET 3D en Galaxy Tab A9 (textura 960x540 1:1 + FilterQuality.medium estable en GPU Mali/MediaTek + dimensiones RVM múltiplos de 32 + guardia anti-máscara vacía) y calibra Auto Sync de voz al retraso real de cámara Wi-Fi (310-350 ms, rango 0-900 ms con botones finos -20ms/+20ms y guardado permanente)." \
+              --title "NenoCam Studio v2.8.0 (Conexión Universal Cualquier Wi-Fi + Fix Desvanecimiento y Halo Cabello en SET 3D)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Conexión Wi-Fi universal en cualquier router/hotspot (MulticastLock nativo, filtro anti-4G/VPN, broadcast de subred + escaneo automático TCP /24 cuando el router bloquea UDP/mDNS, cambio de Wi-Fi en vivo y STUN de respaldo). En SET 3D corrige el desvanecimiento de personas quietas (downsample_ratio 1.0 + anti-deriva RVM + cambio limpio a ML Kit Turbo en Tab A9) y elimina el halo blanco alrededor del cabello oscuro (Matte Choke anti-halo + Luz Borde opcional)." \
               --latest
           fi

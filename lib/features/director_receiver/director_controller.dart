@@ -289,6 +289,11 @@ class DirectorController extends ChangeNotifier {
     await _signaling.start(port: NetworkConstants.signalingPort);
     _localIp = await _discovery.startAdvertisingDirector(
       signalingPort: NetworkConstants.signalingPort,
+      onLocalIpChanged: (newIp) {
+        if (_isDisposed) return;
+        _localIp = newIp;
+        _safeNotify();
+      },
     );
 
     _listenRtmpEvents();

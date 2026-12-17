@@ -209,7 +209,7 @@ class VirtualSetConfig {
     this.personScale = 1.0,
     this.desk = VirtualStudioDesk.none,
     this.deskScale = 1.0,
-    this.lightWrapEnabled = true,
+    this.lightWrapEnabled = false,
     this.performanceMode = VirtualSetPerformanceMode.auto,
     this.hdSharpenEnabled = true,
   });

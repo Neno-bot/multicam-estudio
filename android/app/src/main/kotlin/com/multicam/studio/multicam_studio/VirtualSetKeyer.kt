@@ -72,7 +72,7 @@ class VirtualSetKeyer(
     private var smoothness: Float = 0.18f // 0.04 .. 0.45
 
     @Volatile
-    private var lightWrapEnabled: Boolean = true
+    private var lightWrapEnabled: Boolean = false
 
     @Volatile
     private var lightWrapColor: Int = 0x38BDF8
@@ -760,7 +760,8 @@ class VirtualSetKeyer(
             }
         }
 
-        // Auto-adaptación inteligente para Galaxy Tab A9 (baja a 192 o ML Kit Turbo) y Tab S10 FE (sube a 320)
+        // Auto-adaptación inteligente: en tablets de gama media (Tab A9) pasa directo a ML Kit Turbo (~14 ms)
+        // en lugar de degradar RVM a baja resolución (así jamás se desvanece una persona quieta).
         if (perf == "auto" && !autoUseMlKitTurbo && newMask?.isRvm == true) {
             emaAiMs = if (aiSamplesInTier == 0) {
                 elapsed.toFloat()
@@ -769,19 +770,11 @@ class VirtualSetKeyer(
             }
             aiSamplesInTier++
 
-            if (aiSamplesInTier >= 6 && emaAiMs > 42f) {
-                if (adaptiveRvmDim > 192) {
-                    adaptiveRvmDim = 192
-                    usingFastRenderScale = true
-                    aiSamplesInTier = 0
-                    emaAiMs = 30f
-                } else if (aiSamplesInTier >= 8 && emaAiMs > 58f) {
-                    // Incluso 192x112 supera 58ms en esta tablet -> activar ML Kit Turbo (~14 ms = 30 FPS)
-                    autoUseMlKitTurbo = true
-                    usingFastRenderScale = true
-                    aiSamplesInTier = 0
-                    ensureSegmenter()
-                }
+            if (aiSamplesInTier >= 5 && emaAiMs > 46f) {
+                autoUseMlKitTurbo = true
+                usingFastRenderScale = true
+                aiSamplesInTier = 0
+                ensureSegmenter()
             } else if (aiSamplesInTier >= 18 && emaAiMs < 24f && adaptiveRvmDim < 320) {
                 // Tablet potente (ej. Tab S10 FE) -> subir a 320 para detalle fino de cabello
                 adaptiveRvmDim = 320
@@ -824,49 +817,45 @@ class VirtualSetKeyer(
         if (aiMlClosed.size != total) aiMlClosed = FloatArray(total)
         if (aiMlPrevMask.size != total) aiMlPrevMask = FloatArray(total)
 
-        // Cierre morfológico 3x3 para evitar huecos en ropa oscura o dedos
+        // Recorte limpio anti-halo: rellena huecos internos y contrae 1 px el borde exterior blanquecino
         for (my in 0 until mh) {
             val yMin = max(0, my - 1)
             val yMax = min(mh - 1, my + 1)
             for (mx in 0 until mw) {
                 val xMin = max(0, mx - 1)
                 val xMax = min(mw - 1, mx + 1)
-                var mxVal = 0f
+                val centerVal = rawMask[my * mw + mx]
+                var mnVal = centerVal
+                var sumVal = 0f
+                var cnt = 0
                 for (yy in yMin..yMax) {
                     val row = yy * mw
                     for (xx in xMin..xMax) {
                         val v = rawMask[row + xx]
-                        if (v > mxVal) mxVal = v
+                        if (v < mnVal) mnVal = v
+                        sumVal += v
+                        cnt++
                     }
                 }
-                aiMlDilated[my * mw + mx] = mxVal
+                // Si es borde exterior (< 0.80), encoger 1px hacia adentro para borrar halo de pared blanca
+                aiMlDilated[my * mw + mx] = if (centerVal < 0.80f) {
+                    mnVal * 0.70f + centerVal * 0.30f
+                } else {
+                    max(centerVal, sumVal / cnt)
+                }
             }
         }
-        for (my in 0 until mh) {
-            val yMin = max(0, my - 1)
-            val yMax = min(mh - 1, my + 1)
-            for (mx in 0 until mw) {
-                val xMin = max(0, mx - 1)
-                val xMax = min(mw - 1, mx + 1)
-                var mnVal = 1f
-                for (yy in yMin..yMax) {
-                    val row = yy * mw
-                    for (xx in xMin..xMax) {
-                        val v = aiMlDilated[row + xx]
-                        if (v < mnVal) mnVal = v
-                    }
-                }
-                val idx = my * mw + mx
-                val prev = aiMlPrevMask[idx]
-                // Anti-estela: si una mano o cabeza se mueve rápido (cambio > 0.22), responder al 100% sin retardo
-                val smoothVal = if (abs(mnVal - prev) > 0.22f) {
-                    mnVal
-                } else {
-                    prev * 0.16f + mnVal * 0.84f
-                }
-                aiMlPrevMask[idx] = smoothVal
-                aiMlClosed[idx] = smoothVal
+        for (idx in 0 until total) {
+            val chokedVal = aiMlDilated[idx]
+            val prev = aiMlPrevMask[idx]
+            // Anti-estela: si una mano o cabeza se mueve rápido (cambio > 0.20), responder al 100% sin retardo
+            val smoothVal = if (abs(chokedVal - prev) > 0.20f) {
+                chokedVal
+            } else {
+                prev * 0.14f + chokedVal * 0.86f
             }
+            aiMlPrevMask[idx] = smoothVal
+            aiMlClosed[idx] = smoothVal
         }
 
         return MatteMaskSnapshot(
@@ -900,13 +889,14 @@ class VirtualSetKeyer(
         val lo: Float
         val hi: Float
         if (isRvm) {
-            lo = (sens - 0.35f).coerceIn(0.03f, 0.38f)
-            hi = (0.72f + sens * 0.24f).coerceIn(0.75f, 0.96f)
+            // Umbral anti-halo de pared blanca: corta limpiamente la franja exterior del cabello
+            lo = (0.14f + sens * 0.34f).coerceIn(0.18f, 0.48f)
+            hi = (0.76f + sens * 0.18f).coerceIn(0.78f, 0.94f)
         } else {
-            val center = (0.14f + sens * 0.44f).coerceIn(0.18f, 0.62f)
-            val halfFeather = (0.07f + smooth * 0.42f).coerceIn(0.07f, 0.24f)
-            lo = (center - halfFeather).coerceAtLeast(0.02f)
-            hi = (center + halfFeather).coerceAtMost(0.98f)
+            val center = (0.28f + sens * 0.40f).coerceIn(0.32f, 0.68f)
+            val halfFeather = (0.06f + smooth * 0.32f).coerceIn(0.06f, 0.20f)
+            lo = (center - halfFeather).coerceAtLeast(0.16f)
+            hi = (center + halfFeather).coerceAtMost(0.95f)
         }
         val invRange = 1.0f / max(0.04f, hi - lo)
 
@@ -939,8 +929,13 @@ class VirtualSetKeyer(
                 val p10 = pha[row0 + x1]
                 val p01 = pha[row1 + x0]
                 val p11 = pha[row1 + x1]
-                val rawAlpha = (p00 + (p10 - p00) * wx) * wyInv +
+                var rawAlpha = (p00 + (p10 - p00) * wx) * wyInv +
                     (p01 + (p11 - p01) * wx) * wy
+                // Matte Choke en franja exterior: elimina el halo blanco de 1-2px alrededor del cabello oscuro
+                if (rawAlpha < 0.68f) {
+                    val minNeighbor = min(min(p00, p10), min(p01, p11))
+                    rawAlpha = rawAlpha * 0.62f + minNeighbor * 0.38f
+                }
 
                 val idx = dstRow + x
                 if (rawAlpha <= lo) {
@@ -977,7 +972,7 @@ class VirtualSetKeyer(
                 }
 
                 if (doWrap) {
-                    val wrapFactor = (1.0f - smoothAlpha) * 0.24f
+                    val wrapFactor = (1.0f - smoothAlpha) * 0.09f
                     outR = outR * (1f - wrapFactor) + wrapR * wrapFactor
                     outG = outG * (1f - wrapFactor) + wrapG * wrapFactor
                     outB = outB * (1f - wrapFactor) + wrapB * wrapFactor
@@ -1004,7 +999,7 @@ class VirtualSetKeyer(
         System.arraycopy(src, 0, dst, 0, w)
         System.arraycopy(src, (h - 1) * w, dst, (h - 1) * w, w)
 
-        val strengthFP = 104 // ~0.40x claridad HD limpia
+        val strengthFP = 72 // ~0.28x nitidez HD natural sin crear halo alrededor del cabello
         for (y in 1 until h - 1) {
             val row = y * w
             val rowUp = row - w
@@ -1036,14 +1031,14 @@ class VirtualSetKeyer(
 
                 // Coring anti-ruido: zonas lisas (piel/sombras) no se afilan para evitar grano
                 val energy = abs(dR) + abs(dG) + abs(dB)
-                if (energy < 11) {
+                if (energy < 14) {
                     dst[i] = c
                     continue
                 }
 
-                if (dR > 34) dR = 34 else if (dR < -34) dR = -34
-                if (dG > 34) dG = 34 else if (dG < -34) dG = -34
-                if (dB > 34) dB = 34 else if (dB < -34) dB = -34
+                if (dR > 24) dR = 24 else if (dR < -24) dR = -24
+                if (dG > 24) dG = 24 else if (dG < -24) dG = -24
+                if (dB > 24) dB = 24 else if (dB < -24) dB = -24
 
                 var oR = cR + ((dR * strengthFP) shr 8)
                 var oG = cG + ((dG * strengthFP) shr 8)

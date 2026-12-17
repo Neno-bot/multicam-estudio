@@ -23,7 +23,9 @@ class CameraWebRTCService {
   VideoQualityProfile get qualityProfile => _qualityProfile;
 
   static const Map<String, dynamic> _rtcConfig = {
-    'iceServers': [], // Red Wi-Fi local directa (host candidates = mínima latencia)
+    'iceServers': [
+      {'urls': 'stun:stun.l.google.com:19302'},
+    ], // Host candidates locales ganan en <5ms; STUN respalda routers con doble NAT/sub-VLAN
     'sdpSemantics': 'unified-plan',
   };
 

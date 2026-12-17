@@ -179,6 +179,8 @@ class CameraEmitterController extends ChangeNotifier {
         onConnectionState: (state) {
           if (_isDisposed) return;
           if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+            // Detener escaneo activo una vez conectado para ahorrar batería/CPU
+            _discovery.stop();
             if (_status != EmitterStatus.streamingLive &&
                 _status != EmitterStatus.streamingPreview) {
               _setStatus(
@@ -296,6 +298,7 @@ class CameraEmitterController extends ChangeNotifier {
       EmitterStatus.searchingDirector,
       'Director desconectado. Buscando nuevamente...',
     );
+    _startDiscovery();
   }
 
   Future<void> switchCamera() async {

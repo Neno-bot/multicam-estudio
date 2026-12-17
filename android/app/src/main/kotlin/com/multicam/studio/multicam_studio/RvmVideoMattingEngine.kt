@@ -38,9 +38,9 @@ class RvmVideoMattingEngine(private val context: Context) {
     companion object {
         private const val MODEL_ASSET_NAME = "rvm_mobilenetv3_fp32.onnx"
         private const val CACHED_MODEL_NAME = "nenocam_rvm_v1.onnx"
-        private const val CRASH_PROBE_NAME = "nenocam_rvm_probe_v270.flag"
-        private const val DISABLED_FLAG_NAME = "nenocam_rvm_disabled_v270.flag"
-        private const val DOWNSAMPLE_RATIO = 0.5f
+        private const val CRASH_PROBE_NAME = "nenocam_rvm_probe_v280.flag"
+        private const val DISABLED_FLAG_NAME = "nenocam_rvm_disabled_v280.flag"
+        private const val RECURRENT_DECAY = 0.84f
     }
 
     private var env: OrtEnvironment? = null
@@ -48,6 +48,7 @@ class RvmVideoMattingEngine(private val context: Context) {
     private var initialized = false
     private var failed = false
     private var verifiedFrames = 0
+    private var emaFgFraction = 0f
 
     // Estados recurrentes en FloatArray + ByteBuffer directo reutilizable
     private var rData = Array(4) { floatArrayOf(0f) }
@@ -65,7 +66,7 @@ class RvmVideoMattingEngine(private val context: Context) {
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
         .apply {
-            put(DOWNSAMPLE_RATIO)
+            put(1.0f)
             rewind()
         }
 
@@ -183,6 +184,7 @@ class RvmVideoMattingEngine(private val context: Context) {
         }
         lastMatW = 0
         lastMatH = 0
+        emaFgFraction = 0f
     }
 
     private fun ensureRecurrentBuffer(index: Int, count: Int): FloatBuffer {
@@ -275,6 +277,10 @@ class RvmVideoMattingEngine(private val context: Context) {
         directSrc.rewind()
         directSrc.put(srcFloatArray)
         directSrc.rewind()
+        // Evitar doble submuestreo: en <=256px usar 1.0 (detalle facial/cabello completo sin olvidar personas quietas)
+        val effectiveRatio = if (matW <= 256) 1.0f else 0.75f
+        ratioBuf.rewind()
+        ratioBuf.put(effectiveRatio)
         ratioBuf.rewind()
 
         var srcTensor: OnnxTensor? = null
@@ -331,6 +337,33 @@ class RvmVideoMattingEngine(private val context: Context) {
             }
 
             if (!gotPha) return null
+
+            // Guardia anti-desvanecimiento: si la persona quieta colapsa bruscamente (>50% caída de área),
+            // reiniciamos los estados recurrentes de inmediato para que jamás se vuelva transparente.
+            var fgCount = 0
+            var k = 0
+            while (k < matPixels) {
+                if (phaArray[k] > 0.45f) fgCount++
+                k += 2
+            }
+            val fgFraction = fgCount.toFloat() / max(1, matPixels / 2).toFloat()
+            if (emaFgFraction > 0.12f && fgFraction < emaFgFraction * 0.45f) {
+                resetStates()
+                return null
+            }
+            emaFgFraction = if (emaFgFraction <= 0.01f) {
+                fgFraction
+            } else {
+                emaFgFraction * 0.85f + fgFraction * 0.15f
+            }
+
+            // Atenuación suave de memoria recurrente (evita que RVM "absorba" al fondo a una persona quieta)
+            for (i in 0 until 4) {
+                val arr = rData[i]
+                for (j in arr.indices) {
+                    arr[j] *= RECURRENT_DECAY
+                }
+            }
 
             // Confirmar que los primeros 3 cuadros (incluyendo cambio de forma r1..r4) pasaron sin error
             if (verifiedFrames < 3) {

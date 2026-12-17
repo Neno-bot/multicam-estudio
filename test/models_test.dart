@@ -10,6 +10,7 @@ import 'package:multicam_studio/core/models/signaling_message.dart';
 import 'package:multicam_studio/core/models/stream_stats.dart';
 import 'package:multicam_studio/core/models/video_filter_config.dart';
 import 'package:multicam_studio/core/models/video_quality_profile.dart';
+import 'package:multicam_studio/services/discovery/local_discovery_service.dart';
 import 'package:multicam_studio/services/update/update_check_service.dart';
 
 void main() {
@@ -267,12 +268,16 @@ void main() {
       expect(vset.personScale, 1.0);
       expect(vset.desk, VirtualStudioDesk.none);
       expect(vset.desk.hasDesk, false);
-      expect(vset.lightWrapEnabled, true);
+      expect(vset.lightWrapEnabled, false);
       expect(vset.performanceMode, VirtualSetPerformanceMode.auto);
       expect(vset.hdSharpenEnabled, true);
       expect(VirtualStudioDesk.values.length, 5);
       expect(VideoQualityProfile.fhd1080p.minBitrateKbps, greaterThanOrEqualTo(3000));
       expect(VideoQualityProfile.fhd1080p.maxBitrateKbps, greaterThanOrEqualTo(9000));
+      expect(LocalDiscoveryService.isPrivateLanIpv4('192.168.1.45'), true);
+      expect(LocalDiscoveryService.isPrivateLanIpv4('10.0.0.12'), true);
+      expect(LocalDiscoveryService.isPrivateLanIpv4('172.20.10.3'), true);
+      expect(LocalDiscoveryService.isPrivateLanIpv4('100.64.0.1'), false);
       expect(BuiltInVirtualSet.values.length, 5);
       for (final s in BuiltInVirtualSet.values) {
         expect(s.assetPath.startsWith('assets/virtual_sets/set_'), true);

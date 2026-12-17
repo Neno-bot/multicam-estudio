@@ -20,7 +20,10 @@ class DirectorSignalingServer {
       } else {
         request.response
           ..statusCode = HttpStatus.ok
-          ..write('MultiCam Director Signaling Server OK')
+          ..headers.contentType = ContentType.json
+          ..write(
+            '{"magic":"${NetworkConstants.discoveryMagic}","name":"${NetworkConstants.mdnsServiceName}","port":$port}',
+          )
           ..close();
       }
     });

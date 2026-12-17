@@ -1,6 +1,8 @@
 package com.multicam.studio.multicam_studio
 
+import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -25,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private var recorderEventSink: EventChannel.EventSink? = null
     private var audioMeterSink: EventChannel.EventSink? = null
     private var virtualSetKeyer: VirtualSetKeyer? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val audioMeterTicker = object : Runnable {
@@ -47,6 +50,18 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ProgramCanvasCapture.attachActivity(this)
+        acquireWifiMulticastLock()
+    }
+
+    private fun acquireWifiMulticastLock() {
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+            val lock = wm.createMulticastLock("NenoCamStudioDiscovery")
+            lock.setReferenceCounted(false)
+            lock.acquire()
+            multicastLock = lock
+        } catch (_: Exception) {
+        }
     }
 
     override fun onResume() {
@@ -71,6 +86,13 @@ class MainActivity : FlutterActivity() {
         BackgroundAudioDeck.stopPlayback()
         virtualSetKeyer?.release()
         virtualSetKeyer = null
+        try {
+            if (multicastLock?.isHeld == true) {
+                multicastLock?.release()
+            }
+        } catch (_: Exception) {
+        }
+        multicastLock = null
         ProgramCanvasCapture.detachActivity(this)
         super.onDestroy()
     }
@@ -294,7 +316,7 @@ class MainActivity : FlutterActivity() {
                         val mode = call.argument<String>("mode") ?: "ai_person"
                         val sensitivity = call.argument<Double>("sensitivity")?.toFloat() ?: 0.45f
                         val smoothness = call.argument<Double>("smoothness")?.toFloat() ?: 0.18f
-                        val lightWrap = call.argument<Boolean>("lightWrap") ?: true
+                        val lightWrap = call.argument<Boolean>("lightWrap") ?: false
                         val lightWrapColor = call.argument<Number>("lightWrapColor")?.toInt() ?: 0x38BDF8
                         val performanceMode = call.argument<String>("performanceMode") ?: "auto"
                         val hdSharpen = call.argument<Boolean>("hdSharpen") ?: true

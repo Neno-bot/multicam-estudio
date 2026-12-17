@@ -16,7 +16,9 @@ class DirectorWebRTCService {
   final Map<String, _BitrateSample> _lastBitrateSample = {};
 
   static const Map<String, dynamic> _rtcConfig = {
-    'iceServers': [],
+    'iceServers': [
+      {'urls': 'stun:stun.l.google.com:19302'},
+    ],
     'sdpSemantics': 'unified-plan',
   };
 
