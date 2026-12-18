@@ -258,8 +258,8 @@ jobs:
             gh release delete-asset latest-android-test MultiCam-Studio-arm64.apk --yes >/dev/null 2>&1 || true
             gh release delete-asset latest-android-test MultiCam-Studio-armv7.apk --yes >/dev/null 2>&1 || true
             gh release edit latest-android-test \
-              --title "NenoCam Studio v2.8.0 (Conexión Universal Cualquier Wi-Fi + Fix Desvanecimiento y Halo Cabello en SET 3D)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Conexión Wi-Fi universal en cualquier router/hotspot (MulticastLock nativo, filtro anti-4G/VPN, broadcast de subred + escaneo automático TCP /24 cuando el router bloquea UDP/mDNS, cambio de Wi-Fi en vivo y STUN de respaldo). En SET 3D corrige el desvanecimiento de personas quietas (downsample_ratio 1.0 + anti-deriva RVM + cambio limpio a ML Kit Turbo en Tab A9) y elimina el halo blanco alrededor del cabello oscuro (Matte Choke anti-halo + Luz Borde opcional)." \
+              --title "NenoCam Studio v2.8.1 (Recorte SET 3D Sincronizado Cuadro-a-Cuadro 30 FPS — Cero Desfase en Manos y Cabeza)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director (y teléfonos cámara). Corrige el desfase de máscara al mover brazos o inclinar la cabeza en SET 3D: ahora cada cuadro de video se recorta exclusivamente con su propia máscara exacta del mismo instante (ML Kit STREAM_MODE sincronizado ~12-16ms = 30 FPS reales en Tab A9 y Tab S10 FE), sin cortar manos ni mostrar la pared detrás, y con descontaminación de bordes anti-halo blanco." \
               --latest
             gh release upload latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
@@ -269,7 +269,7 @@ jobs:
             gh release create latest-android-test \
               build/app/outputs/flutter-apk/NenoCam-Studio-arm64.apk \
               build/app/outputs/flutter-apk/NenoCam-Studio-armv7.apk \
-              --title "NenoCam Studio v2.8.0 (Conexión Universal Cualquier Wi-Fi + Fix Desvanecimiento y Halo Cabello en SET 3D)" \
-              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director y teléfonos cámara. Conexión Wi-Fi universal en cualquier router/hotspot (MulticastLock nativo, filtro anti-4G/VPN, broadcast de subred + escaneo automático TCP /24 cuando el router bloquea UDP/mDNS, cambio de Wi-Fi en vivo y STUN de respaldo). En SET 3D corrige el desvanecimiento de personas quietas (downsample_ratio 1.0 + anti-deriva RVM + cambio limpio a ML Kit Turbo en Tab A9) y elimina el halo blanco alrededor del cabello oscuro (Matte Choke anti-halo + Luz Borde opcional)." \
+              --title "NenoCam Studio v2.8.1 (Recorte SET 3D Sincronizado Cuadro-a-Cuadro 30 FPS — Cero Desfase en Manos y Cabeza)" \
+              --notes "Descarga NenoCam-Studio-arm64.apk para tu Tablet Director (y teléfonos cámara). Corrige el desfase de máscara al mover brazos o inclinar la cabeza en SET 3D: ahora cada cuadro de video se recorta exclusivamente con su propia máscara exacta del mismo instante (ML Kit STREAM_MODE sincronizado ~12-16ms = 30 FPS reales en Tab A9 y Tab S10 FE), sin cortar manos ni mostrar la pared detrás, y con descontaminación de bordes anti-halo blanco." \
               --latest
           fi

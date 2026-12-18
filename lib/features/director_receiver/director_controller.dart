@@ -646,7 +646,7 @@ class DirectorController extends ChangeNotifier {
     final wifiBonus = rttMs > 20.0 ? ((rttMs * 0.5).round().clamp(0, 80)) : 0;
     if (_virtualSetConfig.isEnabled &&
         _virtualSetConfig.cameraMode == VirtualSetCameraMode.personAi) {
-      return (350 + wifiBonus).clamp(0, 900);
+      return (330 + wifiBonus).clamp(0, 900);
     }
     if (_virtualSetConfig.isEnabled && _virtualSetConfig.cameraMode.usesKeyer) {
       return (330 + wifiBonus).clamp(0, 900);
